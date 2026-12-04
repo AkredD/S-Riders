@@ -1,6 +1,6 @@
 # S-Riders for Android
 
-The standalone alpha runs on Android 8.0 and newer. It keeps ride files, routes, workouts, the ride plan and preferences on the phone. The Device and Integrations screens show the status of the local build.
+The standalone alpha runs on Android 8.0 and newer. Open Today, Routes, Workouts and Settings without a bike computer. Ride files, the library, the ride plan and preferences stay on the phone. The Devices screen explains availability of S510 sync.
 
 ## Open and build
 
@@ -19,8 +19,35 @@ The debug APK uses the Android debug key for the build environment. Retain the s
 - **Today → Import file** opens GPX and FIT. Android can also send those files to S-Riders from its file picker or Share menu.
 - **Routes → Add** accepts GPX and FIT Course. **Workouts → Add** accepts FIT Workout, ZWO, ERG and MRC.
 - Open a route or workout to add it to Today. Archive and restore items from Settings. For a ride, **Share FIT** opens the Android Sharesheet with the original file.
+- **Settings → Integrations → Strava** opens saved routes in a browser. Export a GPX from the route page, then use **Import GPX**. [Strava saved routes](https://support.strava.com/en-us/articles/15401678-how-do-i-find-my-saved-routes-on-the-strava-website) · [Strava GPX export](https://support.strava.com/en-us/articles/15401749-how-do-i-follow-a-route-on-strava)
+- **Settings → Integrations → Intervals.icu** accepts the personal API key from Intervals.icu Developer Settings. **Import upcoming workouts** reads today through 13 days ahead, saves available cycling FIT workouts in Workouts, and skips existing copies. The key stays encrypted on the phone. Disconnecting removes the connection and keeps imported files. [Intervals.icu personal API access](https://www.intervals.icu/features/open-api/)
 
 Each import keeps a private copy of the original. Archiving hides a record from active lists while retaining its file. Copies stay within the app's local storage. Export rides you want to keep before uninstalling.
+
+## Test Intervals.icu on Android
+
+Run the mock HTTPS tests on an attached Android device or emulator from `app/android`. Set `ANDROID_SERIAL` if more than one device is attached. The tests use the device's JSON reader, synthetic responses and a test credential store.
+
+```sh
+(
+    set -eu
+    temp=$(mktemp -d)
+    remote=/data/local/tmp/sriders-intervals-test-$$.jar
+    trap 'adb shell rm -f "$remote" >/dev/null 2>&1 || true; rm -rf "$temp"' EXIT
+    sdk_jar="$ANDROID_HOME/platforms/android-35/android.jar"
+    src=app/src/main/java/io/sriders/app
+    mkdir "$temp/classes"
+    javac --release 17 -cp "$sdk_jar" -d "$temp/classes" \
+        "$src/IntervalsIntegration.java" "$src/LocalLibrary.java" "$src/FileImport.java" "$src/FitImport.java" \
+        app/src/test/java/io/sriders/app/IntervalsIntegrationTest.java
+    jar --create --file "$temp/classes.jar" -C "$temp/classes" .
+    "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 --lib "$sdk_jar" \
+        --output "$temp/tests.jar" "$temp/classes.jar"
+    adb push "$temp/tests.jar" "$remote"
+    adb shell chmod 444 "$remote"
+    adb shell "CLASSPATH=$remote app_process /system/bin io.sriders.app.IntervalsIntegrationTest"
+)
+```
 
 [Screen and acceptance plan](ANDROID-PLAN.ru.md) · [Android Gradle Plugin compatibility](https://developer.android.com/build/releases/agp-8-9-0-release-notes)
 

@@ -1,6 +1,7 @@
 package io.sriders.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
@@ -15,11 +16,16 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -106,7 +112,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        session.resumeIntegrations();
         if (!session.loadingLibrary) session.refreshSpace();
+    }
+
+    @Override protected void onPause() {
+        session.pauseIntegrations();
+        super.onPause();
     }
 
     @Override protected void onDestroy() {
@@ -162,6 +174,55 @@ public final class MainActivity extends Activity {
         } catch (ActivityNotFoundException error) {
             session.report(true, R.string.open_picker_error);
         }
+    }
+
+    void openStravaRoutes() {
+        Intent savedRoutes = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.strava.com/athlete/routes"))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        savedRoutes.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
+        try {
+            startActivity(savedRoutes);
+        } catch (ActivityNotFoundException error) {
+            session.report(true, R.string.strava_open_error);
+        }
+    }
+
+    void promptIntervalsKey() {
+        if (session.intervalsBusy) return;
+        int theme = ui.dark ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, theme);
+        EditText key = new EditText(builder.getContext());
+        key.setHint(R.string.intervals_key_hint);
+        key.setSingleLine(true);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
+        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        key.setFilters(new InputFilter[] { new InputFilter.LengthFilter(512) });
+        key.setSaveEnabled(false);
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
+        form.addView(ui.label(getText(R.string.intervals_key_help), 14, ui.text, false));
+        form.addView(key, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog prompt = builder.setTitle(R.string.intervals_key_title)
+                .setView(form)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.intervals_connect, null)
+                .create();
+        prompt.setOnShowListener(dialog -> {
+            Button confirm = prompt.getButton(AlertDialog.BUTTON_POSITIVE);
+            confirm.setOnClickListener(v -> {
+                String value = key.getText().toString().trim();
+                if (value.isEmpty()) {
+                    key.setError(getText(R.string.intervals_key_hint));
+                    return;
+                }
+                session.connectIntervals(value);
+                prompt.dismiss();
+            });
+        });
+        prompt.setOnDismissListener(dialog -> key.getText().clear());
+        prompt.show();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {

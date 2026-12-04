@@ -109,20 +109,7 @@ final class UiScreens {
         ui.gap(content, 18);
         Button importer = ui.action(text(R.string.import_file), true, () -> activity.openPicker(Scope.TODAY));
         importer.setEnabled(session.importing == 0);
-        Button sync = ui.action(text(R.string.sync), false, () -> session.open(Screen.DEVICES));
-        if (spacious) {
-            LinearLayout actions = ui.row();
-            actions.setGravity(Gravity.TOP);
-            actions.addView(sync, new LinearLayout.LayoutParams(0, -2, 1));
-            LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(0, -2, 1);
-            importParams.setMarginStart(ui.dp(8));
-            actions.addView(importer, importParams);
-            content.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-        } else {
-            content.addView(importer, new LinearLayout.LayoutParams(-1, -2));
-            ui.gap(content, 8);
-            content.addView(sync, new LinearLayout.LayoutParams(-1, -2));
-        }
+        content.addView(importer, new LinearLayout.LayoutParams(-2, -2));
         ui.gap(content, 6);
         body(content, text(R.string.import_hint));
     }
@@ -323,17 +310,37 @@ final class UiScreens {
     }
 
     private void integrations(LinearLayout content) {
-        body(content, text(R.string.integrations_body));
-        ui.gap(content, 14);
-        LinearLayout services = ui.panel();
-        services.addView(ui.heading(text(R.string.strava), 17));
-        body(services, text(R.string.not_available));
-        ui.gap(services, 12);
-        ui.divider(services);
-        ui.gap(services, 12);
-        services.addView(ui.heading(text(R.string.intervals), 17));
-        body(services, text(R.string.not_available));
-        content.addView(services);
+        LinearLayout strava = ui.panel();
+        strava.addView(ui.heading(text(R.string.strava), 17));
+        body(strava, text(R.string.strava_body));
+        ui.gap(strava, 10);
+        action(strava, text(R.string.strava_open_routes), true, activity::openStravaRoutes);
+        ui.gap(strava, 7);
+        Button importGpx = action(strava, text(R.string.strava_import_gpx), false, () -> activity.openPicker(Scope.ROUTES));
+        importGpx.setEnabled(session.importing == 0);
+        content.addView(strava);
+
+        ui.gap(content, 10);
+        LinearLayout intervals = ui.panel();
+        intervals.addView(ui.heading(text(R.string.intervals), 17));
+        body(intervals, text(R.string.intervals_body));
+        ui.gap(intervals, 10);
+        if (session.intervalsConfigured) {
+            intervals.addView(ui.label(text(R.string.intervals_connected), 14, ui.accent, true));
+            ui.gap(intervals, 7);
+            Button importWorkouts = action(intervals, text(R.string.intervals_import), true, session::importIntervalsWorkouts);
+            importWorkouts.setEnabled(!session.intervalsBusy);
+            ui.gap(intervals, 7);
+            Button replaceKey = action(intervals, text(R.string.intervals_replace_key), false, activity::promptIntervalsKey);
+            replaceKey.setEnabled(!session.intervalsBusy);
+            ui.gap(intervals, 7);
+            Button disconnect = action(intervals, text(R.string.intervals_disconnect), false, session::disconnectIntervals);
+            disconnect.setEnabled(!session.intervalsBusy);
+        } else {
+            Button connect = action(intervals, text(R.string.intervals_connect), true, activity::promptIntervalsKey);
+            connect.setEnabled(!session.intervalsBusy);
+        }
+        content.addView(intervals);
     }
 
     private void about(LinearLayout content) {
@@ -508,6 +515,7 @@ final class UiScreens {
             message(content, activity.getString(notice.text, notice.arguments), notice.warning);
         }
         if (session.importing > 0) message(content, text(R.string.importing), false);
+        if (session.intervalsBusy) message(content, text(R.string.intervals_busy), false);
         if (session.saving > 0) message(content, text(R.string.saving), false);
         if (session.loadingLibrary) message(content, text(R.string.loading), false);
         if (session.libraryFailed) {

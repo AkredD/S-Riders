@@ -12,6 +12,7 @@ import android.os.StatFs;
 import android.provider.OpenableColumns;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -102,9 +103,19 @@ final class UiSession {
     private static final String ROUTE_PLAN = "plan.route";
     private static final String WORKOUT_PLAN = "plan.workout";
     private static final long LOW_STORAGE_BYTES = 512L * 1024 * 1024;
+    private static final int INTERVALS_LOOKAHEAD_DAYS = 14;
+    private static final int MAX_CONSECUTIVE_DOWNLOAD_ERRORS = 3;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService LOCAL_IO = Executors.newSingleThreadExecutor(runnable ->
             new Thread(runnable, "sriders-library"));
+    private static final ExecutorService INTEGRATION_IO = Executors.newSingleThreadExecutor(runnable ->
+            new Thread(runnable, "sriders-integrations"));
+
+    // The request can outlive an Activity. Only the foreground session receives its result.
+    private static UiSession foregroundIntervalsSession;
+    private static boolean intervalsRunning;
+    private static int intervalsLibraryRevision;
+    private static Notice deferredIntervalsNotice;
 
     final SharedPreferences preferences;
     final ArrayDeque<Page> pages = new ArrayDeque<>();
@@ -119,15 +130,22 @@ final class UiSession {
     boolean detailFailed;
     int importing;
     int saving;
+    boolean intervalsConfigured;
+    boolean intervalsBusy;
     Notice notice;
     Runnable onChange;
 
     private final Context context;
+    private final IntervalsIntegration intervals;
+    private int seenIntervalsLibraryRevision = intervalsLibraryRevision;
     private LocalLibrary library;
 
     UiSession(Context appContext, Bundle state) {
         context = appContext;
         preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+        intervals = new IntervalsIntegration(appContext);
+        intervalsConfigured = intervals.isConfigured();
+        intervalsBusy = intervalsRunning;
         if (state != null) {
             tab = Tab.valueOf(state.getString("tab", Tab.TODAY.name()));
             ArrayList<String> screens = state.getStringArrayList("screens");
@@ -238,6 +256,22 @@ final class UiSession {
 
     void refreshSpace() {
         LOCAL_IO.execute(this::readSpace);
+    }
+
+    void resumeIntegrations() {
+        foregroundIntervalsSession = this;
+        intervalsBusy = intervalsRunning;
+        intervalsConfigured = intervals.isConfigured();
+        if (deferredIntervalsNotice != null) {
+            notice = deferredIntervalsNotice;
+            deferredIntervalsNotice = null;
+        }
+        if (seenIntervalsLibraryRevision != intervalsLibraryRevision) refreshAfterIntervalsImport();
+        else changed();
+    }
+
+    void pauseIntegrations() {
+        if (foregroundIntervalsSession == this) foregroundIntervalsSession = null;
     }
 
     boolean lowStorage() {
@@ -381,6 +415,115 @@ final class UiSession {
     private void onImportError(int text) {
         importing--;
         report(true, text);
+    }
+
+    void connectIntervals(String apiKey) {
+        runIntervals(() -> {
+            intervals.configure(apiKey);
+            finishIntervals(false, R.string.intervals_connected_success);
+        });
+    }
+
+    void disconnectIntervals() {
+        if (!intervalsConfigured) return;
+        runIntervals(() -> {
+            intervals.disconnect();
+            finishIntervals(false, R.string.intervals_disconnected_success);
+        });
+    }
+
+    void importIntervalsWorkouts() {
+        if (!intervalsConfigured) return;
+        runIntervals(() -> {
+            LocalDate today = LocalDate.now();
+            List<IntervalsIntegration.Workout> workouts = intervals.workouts(today,
+                    today.plusDays(INTERVALS_LOOKAHEAD_DAYS - 1));
+            if (workouts.isEmpty()) {
+                finishIntervals(false, R.string.intervals_no_workouts);
+                return;
+            }
+            LocalLibrary destination = new LocalLibrary(context);
+            int added = 0;
+            int skipped = 0;
+            int failures = 0;
+            int consecutiveFailures = 0;
+            try {
+                for (IntervalsIntegration.Workout workout : workouts) {
+                    try (InputStream source = intervals.download(workout)) {
+                        String name = workout.day + " " + FileImport.cleanTitle(workout.title) + ".fit";
+                        LocalLibrary.ImportResult result = destination.importFile(source, name, Kind.WORKOUT, false);
+                        if (result.duplicate) skipped++;
+                        else added++;
+                        consecutiveFailures = 0;
+                    } catch (IntervalsIntegration.WorkoutUnavailableException unavailable) {
+                        skipped++;
+                        consecutiveFailures = 0;
+                    } catch (IntervalsIntegration.AuthenticationException expired) {
+                        throw expired;
+                    } catch (IntervalsIntegration.RateLimitException limited) {
+                        finishIntervals(true, R.string.intervals_import_paused, added);
+                        return;
+                    } catch (IOException error) {
+                        failures++;
+                        if (++consecutiveFailures >= MAX_CONSECUTIVE_DOWNLOAD_ERRORS) {
+                            finishIntervals(true, R.string.intervals_import_paused, added);
+                            return;
+                        }
+                    }
+                }
+            } finally {
+                if (added > 0) MAIN.post(UiSession::intervalsLibraryChanged);
+            }
+            finishIntervals(failures > 0, R.string.intervals_imported, added, skipped, failures);
+        });
+    }
+
+    private void runIntervals(IntervalsAction action) {
+        if (intervalsRunning) return;
+        intervalsRunning = true;
+        intervalsBusy = true;
+        notice = null;
+        changed();
+        INTEGRATION_IO.execute(() -> {
+            try {
+                action.run();
+            } catch (IntervalsIntegration.AuthenticationException error) {
+                finishIntervals(true, R.string.intervals_auth_error);
+            } catch (IntervalsIntegration.RateLimitException limited) {
+                finishIntervals(true, R.string.intervals_rate_limit);
+            } catch (IOException | RuntimeException error) {
+                finishIntervals(true, R.string.intervals_request_error);
+            }
+        });
+    }
+
+    private static void finishIntervals(boolean warning, int message, Object... arguments) {
+        MAIN.post(() -> {
+            intervalsRunning = false;
+            UiSession current = foregroundIntervalsSession;
+            if (current != null) {
+                current.intervalsBusy = false;
+                current.intervalsConfigured = current.intervals.isConfigured();
+                current.report(warning, message, arguments);
+            } else {
+                deferredIntervalsNotice = new Notice(warning, message, arguments);
+            }
+        });
+    }
+
+    private static void intervalsLibraryChanged() {
+        intervalsLibraryRevision++;
+        UiSession current = foregroundIntervalsSession;
+        if (current != null) current.refreshAfterIntervalsImport();
+    }
+
+    private void refreshAfterIntervalsImport() {
+        seenIntervalsLibraryRevision = intervalsLibraryRevision;
+        reload();
+    }
+
+    private interface IntervalsAction {
+        void run() throws IOException;
     }
 
     private static int errorText(LocalLibrary.ImportException failure, Scope scope) {
