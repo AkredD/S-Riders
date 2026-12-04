@@ -1,4 +1,8 @@
-# bryton-rustfw 🦀
+# S-Riders
+
+S-Riders is a fork of [bryton-rustfw](https://github.com/taladjidi/bryton-rustfw) for the Bryton Rider S510.
+
+[Android beta scope](CHALLENGE.ru.md) · [Android design](DESIGN-AND-PLAN.ru.md) · [Phone mockup](PREVIEW.html) · [S510 interface](docs/srider-device/s510-interface.html)
 
 An open, from-scratch firmware in safe Rust for the **Bryton Rider S510** bike computer. It replaces Bryton's OS
 entirely. Not affiliated with Bryton.
@@ -108,3 +112,5 @@ Copyright (c) 2026 Tangui Aladjidi. This firmware is free software under the GNU
 any later version ([LICENSE](LICENSE)). Exceptions: the SMOOTH font data (`src/ui/fonts.rs`, SMOOTH2 to SMOOTH8) and
 `tools/fonts/` are Barlow Semi Condensed Bold, copyright 2017 The Barlow Project Authors, under the SIL Open Font
 License 1.1 (`tools/fonts/OFL.txt`); the three patched USB crates under `vendor/` keep their upstream MIT licence.
+
+The [Android preview raster](docs/srider-device/preview-topography.jpg) is from [Mapa MTN España, IGN España](https://api-maps.ign.es/collections/mtn_rasterizado?f=html), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

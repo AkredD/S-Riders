@@ -1,0 +1,506 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>S-Riders · Pixel 8 Pro</title><style>
+@font-face{font-family:Barlow;src:url("app/ios/App/Fonts/BarlowSemiCondensed-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
+*{box-sizing:border-box}
+:root{--desk:#111313;--surface:#000;--card:#1c1c1e;--fg:#f6f5ef;--muted:#b5b6b0;--line:#3e4140;--accent:#ffa600;--onaccent:#191200;--ok:#30d158;--warn:#ffd60a;--alarm:#ff453a;--z1:#4a9284;--z2:#4a9231;--z3:#deba4a;--z4:#d68242;--z5:#e0486f;--z6:#885af8;--z7:#786e90;color-scheme:dark}
+:root[data-theme="light"]{--desk:#ebede8;--surface:#fff;--card:#f2f2f7;--fg:#191c1b;--muted:#545954;--line:#c5c9c5;--accent:#b04000;--onaccent:#fff;--ok:#007000;--warn:#8a6400;--alarm:#d00000;--z1:#2f6259;--z2:#2f6223;--z3:#947d31;--z4:#8f572a;--z5:#7c203b;--z6:#442d7c;--z7:#3c3748;color-scheme:light}
+body{margin:0;background:var(--desk);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button:disabled{cursor:default}
+.board{display:grid;grid-template-columns:minmax(245px,310px) minmax(320px,414px);gap:clamp(38px,8vw,130px);max-width:1020px;min-height:100vh;align-content:center;align-items:start;margin:auto;padding:38px 28px}
+header.brand{border-top:4px solid var(--accent);padding-top:24px}.wordmark{font-size:clamp(52px,6vw,80px);line-height:.94;letter-spacing:-.085em;font-weight:780;margin:0 0 16px}.wordmark span{color:var(--accent)}.lead{margin:0;font-size:21px;line-height:1.35}.context{margin:10px 0 27px;color:var(--muted)}
+.demo-list{display:grid;border-top:1px solid var(--line)}.demo-list button,.setting{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:13px 4px;min-height:48px;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.demo-list button[aria-current=true]{color:var(--accent);font-weight:680}.demo-list button .arrow{visibility:hidden}.demo-list button[aria-current=true] .arrow{visibility:visible}.setting{font-size:14px}.setting select{background:var(--desk);border:0;padding:4px 0}.mobile-controls{display:none}.caption{font-size:13px;color:var(--muted);margin:22px 0 0}.caption a{color:inherit}
+.phone{background:var(--surface);border:1px solid var(--line);border-radius:27px;overflow:hidden;display:flex;flex-direction:column;min-height:690px;box-shadow:0 16px 56px #0002}
+.strip{display:flex;justify-content:space-between;align-items:center;padding:17px 20px 11px;border-bottom:1px solid var(--line);font-size:13px;font-weight:620}.status{color:var(--ok);display:flex;align-items:center;gap:6px}.status:before{content:"";height:8px;width:8px;background:currentColor;border-radius:50%}.batt{font-variant-numeric:tabular-nums}.view{padding:22px 18px 18px;flex:1;min-width:0}.view[hidden]{display:none}
+.kicker,.label{font-weight:650;font-size:12px;line-height:1.3;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}.kicker{margin:0 0 7px}.view h1{font-size:32px;letter-spacing:-.055em;line-height:1.04;margin:0 0 23px}.view h2{font-size:16px;letter-spacing:-.02em;margin:20px 0 9px}.panel{padding:15px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.metric,.value{font-family:Barlow,"Arial Narrow",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:700;line-height:1}.metric{font-size:64px;letter-spacing:-.035em}.unit{font-size:23px;font-weight:600;color:var(--muted);margin-left:4px}.value{font-size:34px;white-space:nowrap}.value small{font:500 13px system-ui;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:5px;overflow:hidden}.cell{padding:14px 12px;min-width:0}.cell+.cell{border-left:1px solid var(--line)}.cell .label{display:block;margin-bottom:9px}
+.row{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:8px 1px}.row strong,.row small{display:block}.row small,.note,.empty{color:var(--muted);font-size:13px}.note{margin:6px 0 0}.empty{margin:14px 0 4px}.date{color:var(--muted);font-size:13px;margin:10px 0 6px}.rail{padding:6px 0 0}.primary,.secondary{min-height:48px;width:100%;border-radius:4px;font-weight:680;padding:10px 8px}.primary{background:var(--accent);color:var(--onaccent);border:0}.secondary{background:transparent;border:1px solid var(--line)}.primary:disabled{background:var(--card);color:var(--muted);border:1px solid var(--line)}
+.actions{display:grid;gap:8px;margin-top:16px}.linkbtn{border:0;background:none;min-height:48px;color:var(--accent);text-align:left;padding:6px 0;font-weight:600}.row.tappable{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent}.row.tappable .chev{color:var(--accent);font-size:20px}
+.meter{height:8px;background:var(--line);margin:12px 0 7px;overflow:hidden;border-radius:8px}.meter span{height:100%;background:var(--accent);display:block}.split{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.accent{color:var(--accent)}.ok{color:var(--ok)}.warn{color:var(--warn)}
+nav.appnav{display:grid;grid-template-columns:repeat(3,1fr);align-self:stretch;border-top:1px solid var(--line);background:var(--card)}.appnav button{background:transparent;border:0;border-top:3px solid transparent;min-height:56px;font-size:14px;padding:8px 2px;color:var(--muted)}.appnav button[aria-current=true]{border-color:var(--accent);color:var(--accent);font-weight:bold}
+.plot{margin:9px 0 13px}.plot canvas{display:block;width:100%;height:109px;background:var(--card);border:1px solid var(--line);border-radius:3px}.plot.route canvas{height:162px}.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px}.back{margin-top:-10px;padding:0;background:none;border:0;color:var(--accent);min-height:38px}.name{font-family:ui-monospace,monospace;font-size:14px}.log{font-size:14px;color:var(--muted);min-height:0}.log:empty{display:none}
+@media(max-width:700px){.board{display:block;padding:10px 12px 22px;max-width:480px;min-height:0}.desk{display:none}.mobile-controls{display:flex;justify-content:space-between;align-items:center;padding:0 3px 9px;font-size:13px;color:var(--muted)}.mobile-controls button{color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:4px;padding:8px}.phone{min-height:min(690px,calc(100svh - 65px));border-radius:12px}.view{padding:18px 15px}.view h1{font-size:29px}}
+@media(max-width:330px){.grid{grid-template-columns:1fr}.cell+.cell{border-left:0;border-top:1px solid var(--line)}.appnav button{font-size:12px}.value{white-space:normal}}
+
+:root{--pine:#153b32;--mint:#ccefc9;--paper:#f7f8f4}
+:root[data-theme="light"]{--desk:#edf1ea;--fg:#172722;--muted:#50665e;--surface:#fcfdf9;--card:#f3f5ef;--line:#cdd5cb}
+.board{max-width:1050px;grid-template-columns:minmax(245px,320px) minmax(320px,420px);padding-top:25px;padding-bottom:25px}
+.phone{min-height:680px}.appnav{position:relative}nav.appnav{grid-template-columns:repeat(4,1fr)}.appnav button{font-size:13px}
+.hero{background:var(--pine);color:#f5f8ee;border:1px solid #507565;padding:18px 16px;border-radius:8px;position:relative;overflow:hidden}.hero .kicker,.hero .note{color:var(--mint)}.hero h2{font-size:clamp(30px,4vw,43px);line-height:1.05;letter-spacing:-.05em;font-weight:690;margin:9px 0 10px}.hero:after{content:"";height:8px;position:absolute;left:0;bottom:0;width:100%;background:var(--mint)}.hero[data-ready="false"]:after{background:#ff874b}.hero .note{margin-bottom:8px}.board .view h1{margin-bottom:16px}.rows{display:grid;border-top:1px solid var(--line)}.tappable{padding:13px 0}.mainline,.subline{display:block}.subline{color:var(--muted);font-size:13px}.tappable .right{margin-left:8px;text-align:right;font-size:13px;white-space:nowrap}.appnav .mark{font:700 17px Barlow,system-ui;display:block}
+.choices{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:12px}.choices button{padding:5px;min-height:42px;border:1px solid var(--line);border-radius:5px;background:var(--card)}.choices button[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);font-weight:650}.choices button:focus-visible{outline-offset:1px}
+.steps{height:78px;display:flex;align-items:flex-end;gap:3px;padding:9px;background:var(--card);border:1px solid var(--line);border-radius:5px}.steps span{flex:1;background:var(--z1);border-radius:2px 2px 0 0}.steps .effort{background:var(--accent)}
+.strength{font-weight:650}.before{border-top:1px solid var(--line);padding-top:12px}.brand{min-width:0}#settings{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}#settings label{flex:auto;min-width:108px;font-size:13px;color:var(--muted)}#settings select,.mobile-controls select{display:block;width:100%;background:var(--desk);color:var(--fg);border:1px solid var(--line);border-radius:4px;min-height:42px;padding:4px}
+.mobile-controls{flex-wrap:wrap;gap:4px}.mobile-controls label{width:auto;flex:1;font-size:10px}.mobile-controls select{font-size:12px;min-height:32px}.mobile-controls p{width:100%;margin:0}.scenario-action{font-size:13px;text-align:left;background:none;color:var(--accent);border:0;padding:8px 0;min-height:44px;text-decoration:underline}.scenario-action:disabled{color:var(--muted);text-decoration:none}
+.alert{color:var(--warn);font-weight:600}.note{overflow-wrap:anywhere}.sidehint{border-left:2px solid var(--accent);padding-left:10px}
+@media(max-width:700px){.board{padding-top:8px;padding-bottom:12px}.phone{min-height:620px}.desk{display:none}.view{padding:17px 14px}.mobile-controls .scenario-action{font-size:12px;min-height:30px;padding:3px}}
+
+nav.appnav{grid-template-columns:repeat(5,minmax(0,1fr))}.appnav button{font-size:clamp(10px,2.95vw,13px);padding:8px 0;overflow-wrap:anywhere}.view{overflow-wrap:anywhere}.phone{min-width:0}.topbar,.quick{display:flex;gap:8px;align-items:center;justify-content:space-between}.quick{flex-wrap:wrap}.quick button{flex:1;min-width:90px}.topbar h1{margin:0}.inline,.subtle{color:var(--accent);border:0;background:transparent;padding:8px 3px;min-height:44px;text-align:left;font-weight:650}.topbar .inline{font-size:13px}
+.row em,.entry em{font-style:normal}.entry{padding:12px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;justify-content:space-between;width:100%;text-align:left;background:none;color:inherit;border-width:0 0 1px;min-height:55px}.entry span{min-width:0}.entry strong,.entry small{display:block}.entry small,.subinfo{font-size:13px;color:var(--muted)}.entry em{font-size:12px;text-align:right;max-width:90px}.muted{color:var(--muted)}.target{padding:12px 10px;border:1px solid var(--line);background:var(--card);border-radius:5px;display:grid;gap:5px}
+.geo{margin:12px 0 14px}.geo .map{position:relative;isolation:isolate;aspect-ratio:720/457;overflow:hidden;border-radius:5px;border:1px solid var(--line);background:var(--card)}.geo img,.geo svg{width:100%;height:100%;position:absolute;inset:0}.geo figcaption{font-size:11px;line-height:1.45;margin-top:5px;color:var(--muted);display:grid}.geo a{color:inherit}.smallgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.target small{color:var(--muted)}.target .value{font-size:29px}.picker{display:flex;gap:8px;flex-wrap:wrap}.picker label{flex:1;min-width:105px;font-size:13px}.picker select{width:100%;display:block;padding:7px;background:var(--card);border:1px solid var(--line);border-radius:4px;min-height:44px}.checkrow{display:flex;align-items:flex-start;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.checkrow input{width:21px;height:21px;accent-color:var(--accent)}.checkrow small{display:block;color:var(--muted)}.demo-list button{min-height:40px;padding:8px 4px}.board{align-content:start}.desk{position:sticky;top:18px}.hero h2{margin-top:9px}.notice{padding:12px;background:var(--card);border-left:3px solid var(--warn);margin:12px 0;font-size:14px}.strip button{font:inherit;border:0;background:none;padding:0;color:inherit}.steps{margin:12px 0}.status:before{background:currentColor}.compact{margin-block:8px}.caption{margin-top:12px}.quad{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+
+:root[data-theme="light"]{--desk:#edf1ea;--surface:#f7f9ef;--fg:#14261e;--card:#e7eddf;--active:#d3eaca;--accent:#196b4c;--ok:#196b4c;--line:#c5cebf;--control:#d7e8d9;--signal:#ff8c4e;--warn:#8b380c;--onaccent:#fff;--muted:#43594c}
+:root[data-theme="dark"]{--desk:#121315;--surface:#1a1c1f;--fg:#f0f0ef;--card:#25272a;--active:#383b3e;--accent:#9bc7ac;--ok:#9bc7ac;--line:#484b4e;--control:#2d2f32;--signal:#e99a6e;--warn:#f3b180;--onaccent:#19211c;--muted:#b7b8b9}
+.sr-mark{width:1em;height:1em;fill:currentColor;flex:none}.wordmark,.app-brand{display:flex;align-items:center;gap:.23em;font-weight:780;color:var(--accent);letter-spacing:-.065em}.wordmark{font-size:54px}.app-brand{justify-content:center;font-size:24px;line-height:1.12;margin:0 0 12px}
+.phone{border-radius:18px}.panel,.target,.map,.weatherbox,.choices button,.primary,.secondary,.picker select{border-radius:7px}.notice{border-left-color:var(--accent);border-radius:3px}.warning{border-left-color:var(--signal)}.primary,.secondary{background:var(--control);color:var(--fg);border:1px solid var(--line)}.primary{border-color:var(--accent);font-weight:730}.strip{background:var(--card);padding:12px 16px 9px}.appnav button{border:0;display:grid;align-content:center;justify-items:center;gap:4px}.appnav button[aria-current=true]{background:var(--active);border:0}.navico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.weatherbox{background:var(--card);border:1px solid var(--line);padding:12px 14px;margin-top:15px}.weatherbox h2{margin:0;font-size:15px}.weatherbox p{margin:4px 0;font-size:13px}.weatherbox strong{font-size:23px;letter-spacing:-.035em}.compact-add{width:auto;min-width:48px;min-height:40px;padding:5px 12px}.entry{min-height:49px}.view{padding-top:16px}.view .topbar h1{margin-bottom:7px;font-size:28px}.daytitle{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:7px}.daytitle h1{margin:0;font-size:26px}.daytitle small{color:var(--muted)}.workbench-links{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+
+:root[data-theme="dark"] .wordmark,:root[data-theme="dark"] .app-brand{color:var(--fg)}
+:root[data-theme="dark"] .sr-mark,:root[data-theme="dark"] .appnav button[aria-current="true"] .navico{color:var(--accent)}
+:root[data-theme="dark"] header.brand{border-top-color:var(--line)}
+:root[data-theme="dark"] .entry .accent{color:var(--muted)}
+:root[data-theme="dark"] .appnav button[aria-current="true"]{color:var(--fg);box-shadow:inset 0 2px var(--accent)}
+:root[data-theme="dark"] .demo-list button[aria-current="true"]{color:var(--fg)}
+:root[data-theme="dark"] .demo-list button[aria-current="true"] .arrow{color:var(--accent)}
+.pref-group{border:0;min-inline-size:0;margin:12px 0 16px;padding:0}
+.pref-group legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:650;color:var(--fg)}
+.pref-segments{display:flex;gap:3px;max-width:100%;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:9px}
+.pref-segments label{flex:1 1 0;min-width:0;position:relative;cursor:pointer}
+.pref-segments input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.pref-face{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:5px 4px;border:1px solid transparent;border-radius:6px;text-align:center;font:550 14px/1.2 system-ui,sans-serif;color:var(--muted);overflow-wrap:anywhere}
+.pref-face:before{content:"";box-sizing:border-box;flex:0 0 12px;width:12px;height:12px;border:1.5px solid currentColor;border-radius:50%}
+.pref-segments input:checked+.pref-face{color:var(--fg);background:var(--active);border-color:var(--accent);font-weight:700}
+.pref-segments input:checked+.pref-face:before{background:var(--accent);border:3px solid var(--active);outline:1.5px solid var(--accent);outline-offset:-1px}
+.pref-segments input:focus-visible+.pref-face{outline:2px solid var(--fg);outline-offset:1px}
+@media(max-width:370px){.pref-face{gap:4px;padding-inline:2px;font-size:13px}}
+@media(forced-colors:active){.pref-face{border-color:ButtonBorder}.pref-segments input:checked+.pref-face{border:2px solid Highlight}.pref-segments input:focus-visible+.pref-face{outline:2px solid CanvasText}}
+</style></head><body><main class="board"><aside class="desk"><header class="brand"><p class="wordmark"><svg class="sr-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21 12 3h6L7 21zm10 0 8-13h4l-8 13z"/></svg>S-Riders</p><p id="lead" class="lead"></p><p id="context" class="context"></p></header><div id="demos" class="demo-list"></div><p class="caption"><a id="devref" href="docs/srider-device/s510-interface.html"></a> · <a href="app/ios/App/Fonts/OFL.txt">OFL</a></p></aside><div><div class="mobile-controls"><p id="mocktag"></p></div><div class="phone"><div class="strip"><button data-act="devices"><span id="connection" class="status"></span></button><span id="battery"></span></div><section class="view" id="screen"></section><nav id="nav" class="appnav"></nav></div></div></main><input id="file-picker" type="file" hidden><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const key='srider-preview-v3';
+function restore(){try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
+const old=restore();
+const t=(en,es)=>app.lang==='es'?es:en;
+const app={lang:['en','es'].includes(old.lang)?old.lang:'en',theme:['system','dark','light'].includes(old.theme)?old.theme:'system',paired:old.paired===true,link:'off',stage:'idle',sync:'idle',view:'today',tab:'active',current:'r1',planRoute:'r1',planWorkout:'w1',fileMessage:null,fitOpened:false,share:false,cache:true,deltaMB:0,selected:[],confirm:false,last:'',rideArchive:false,cycle:0,lastSeen:false,simToken:0,toast:null};
+const media=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+const sections={today:['Today','Hoy'],rides:['Rides','Salidas'],routes:['Routes','Rutas'],workouts:['Workouts','Entrenos'],device:['Device','Dispositivo'],settings:['Settings','Configuración'],storage:['Storage','Almacenamiento'],review:['Review storage','Revisar espacio'],queue:['Sync queue','Cola de sincronización'],rd:['Ride detail','Detalle de la salida'],item:['Details','Detalles'],files:['Import file','Importar archivo'],strava:['Strava routes','Rutas de Strava'],intervals:['Intervals.icu calendar','Calendario Intervals.icu']};
+Object.assign(sections,{devices:['Devices','Dispositivos'],pairing:['Add a device','Añadir dispositivo'],integrations:['Integrations','Integraciones'],config:['Device configuration','Configuración del dispositivo'],about:['About','Acerca de'],archives:['Archive','Archivo']});
+const name=k=>t(...sections[k]);
+const tabs=['today','rides','routes','workouts','settings'];
+const num=x=>new Intl.NumberFormat(app.lang==='es'?'es-ES':'en-GB',{maximumFractionDigits:1}).format(x);
+const base=[
+ ['r1','routes','Valsaín Loop','Vuelta de Valsaín','GPX','sent',0.62],
+ ['r2','routes','River Lane','Camino del río','GPX','phone',0.35],
+ ['r3','routes','Old ridge','Cresta antigua','GPX','check',0.31],
+ ['r4','routes','Valley spur','Ramal del valle','GPX','archived',0.42],
+ ['w1','workouts','Tempo repeats','Repeticiones de tempo','FIT','sent',0.007],
+ ['w2','workouts','Cadence ladder','Escalera de cadencia','ZWO','queued',0.006],
+ ['w3','workouts','Recovery spin','Rodaje de recuperación','FIT','archived',0.004]
+];
+const items=base.map(([id,kind,en,es,source,st,mb])=>({id,kind,en,es,source,mb,arch:st==='archived',sent:st==='sent'||st==='archived',exact:st==='sent'||st==='archived',queued:st==='queued',check:st==='check'}));
+const find=id=>items.find(x=>x.id===id);
+const escapeText=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const nm=x=>escapeText(t(x.en,x.es));
+
+const models={road:'S510 · Road',gravel:'S510 · Gravel'};
+const pairedIds=new Set(Array.isArray(old.pairedIds)?old.pairedIds.filter(k=>Object.hasOwn(models,k)):old.paired?['road']:[]);
+let activeId=pairedIds.has(old.activeId)?old.activeId:([...pairedIds][0]||null);
+const ledgers=old.ledgers&&typeof old.ledgers==='object'?old.ledgers:{};
+const services={strava:old.strava===true,intervals:old.intervals===true,upload:old.strava===true&&old.upload===true};
+let candidate=null,searchRound=0,sampleRidePending=false;
+const rideLog=Array.isArray(old.rideLog)?old.rideLog.filter(r=>Object.hasOwn(models,r.unit)&&Number.isInteger(r.seq)&&r.seq>0).map(r=>({unit:r.unit,seq:r.seq,uploaded:r.uploaded===true})):[];
+const catalog={
+  r5:['routes','Valley path','Senda del valle','GPX',0.21],r6:['routes','Pine crest','Cresta del pinar','FIT Course',0.32],
+  w5:['workouts','Cadence steps','Escalones de cadencia','FIT',0.006],w6:['workouts','Tempo ladder','Escalera de tempo','ZWO',0.005],
+  s1:['routes','Mirador Loop','Vuelta del mirador','Strava',0.42],s2:['routes','Mill Road','Camino del molino','Strava',0.56],
+  i1:['workouts','Threshold blocks','Bloques de umbral','Intervals.icu',0.007],i2:['workouts','Easy endurance','Fondo suave','Intervals.icu',0.004]
+};
+function addLocal(id){if(!Object.hasOwn(catalog,id))return;let x=find(id);if(x)return x;
+ const [kind,en,es,source,mb]=catalog[id];x={id,kind,en,es,source,mb,arch:false,sent:false,exact:false,check:false,queued:false};items.push(x);return x;
+}
+function capture(){if(!activeId)return;const bits={};
+ for(const x of items)bits[x.id]={sent:x.sent,exact:x.exact,check:x.check,queued:x.queued};
+ ledgers[activeId]={bits,route:app.planRoute,workout:app.planWorkout,delta:app.deltaMB,cycle:app.cycle,checked:app.checked||0};
+}
+function save(){capture();try{localStorage.setItem(key,JSON.stringify({lang:app.lang,theme:app.theme,pairedIds:[...pairedIds],activeId,ledgers,
+ added:items.filter(x=>Object.hasOwn(catalog,x.id)).map(x=>x.id),
+ imported:items.filter(x=>x.file).map(({id,kind,source,file,bytes,distance,points})=>({id,kind,source,file,bytes,distance,points})),archives:items.filter(x=>x.arch).map(x=>x.id),strava:services.strava,intervals:services.intervals,upload:services.upload,
+ fitOpened:app.fitOpened,rideArchive:app.rideArchive,cache:app.cache,rideLog}))}catch{}}
+function activate(id,initial=false){
+ if(!initial)capture();app.simToken++;activeId=id;app.paired=pairedIds.has(id);app.link='off';app.sync='idle';sampleRidePending=false;app.stage='idle';
+ const l=id?ledgers[id]:null;app.planRoute=l?(find(l.route)&&!find(l.route).arch?l.route:null):id==='gravel'?null:'r1';
+ app.planWorkout=l?(find(l.workout)&&!find(l.workout).arch?l.workout:null):id==='gravel'?null:'w1';
+ app.deltaMB=Number(l?.delta)||0;app.cycle=Number(l?.cycle)||0;app.checked=Number(l?.checked)||0;
+ for(const x of items){const b=l?.bits?.[x.id],seed=id==='road'&&!l?base.find(row=>row[0]===x.id)?.[5]:null;
+   x.sent=b?b.sent===true:['sent','archived'].includes(seed);x.exact=b?b.exact===true:x.sent;x.check=b?b.check===true:seed==='check';x.queued=!x.arch&&(b?b.queued===true:seed==='queued');
+ }
+ if(id&&services.intervals)for(const k of ['i1','i2']){const x=find(k);if(x&&!x.arch&&!x.sent&&!l?.bits?.[k])x.queued=true}
+ if(!initial)save();
+}
+const deviceLabel=()=>activeId?models[activeId]:t('No device selected','Sin dispositivo seleccionado');
+function importService(k){
+ for(const id of k==='strava'?['s1','s2']:['i1','i2']){const existing=find(id),x=addLocal(id);if(k==='intervals'&&activeId&&!existing&&!x.arch&&!x.sent)x.queued=true;}
+}
+function hydrate(){for(const id of Array.isArray(old.added)?old.added:[])addLocal(id);
+ for(const x of Array.isArray(old.imported)?old.imported:[]){
+   if(typeof x?.id!=='string'||!/^file-[0-9a-f-]+$/.test(x.id)||find(x.id))continue;
+   if(!['routes','workouts','rides'].includes(x.kind)||!['GPX','FIT','ZWO','ERG','MRC'].includes(x.source)||typeof x.file!=='string'||!Number.isSafeInteger(x.bytes)||x.bytes<=0)continue;
+   addImported({...x,en:x.file,es:x.file});
+ }
+ for(const k of ['strava','intervals'])if(services[k])importService(k);
+ if(Array.isArray(old.archives))for(const x of items)x.arch=old.archives.includes(x.id);
+ app.fitOpened=old.fitOpened===true;app.rideArchive=old.rideArchive===true;app.cache=old.cache!==false;activate(activeId,true);
+}
+
+const connected=()=>app.paired&&['checking','ready','busy'].includes(app.link);
+const ready=()=>app.paired&&app.link==='ready';
+function status(x){return x.sent&&x.exact&&!x.check?t('Synced','Sincronizado'):t('Not synced','Sin sincronizar')}
+const cssStatus=x=>x.sent&&x.exact&&!x.check?'ok':'muted';
+const btn=(text,code,cls='secondary',disabled=false)=>'<button type="button" class="'+cls+'" data-act="'+code+'"'+(disabled?' disabled':'')+'>'+text+'</button>';
+const entry=(label,small,code,badge='›',color='accent')=>'<button type="button" class="entry" data-act="'+code+'"><span><strong>'+label+'</strong><small>'+small+'</small></span><em class="'+color+'">'+badge+'</em></button>';
+const head=(k,eyebrow='S-Riders')=>'<p class="kicker">'+eyebrow+'</p><div class="topbar"><h1 tabindex="-1">'+name(k)+'</h1>'+'</div>';
+const notice=msg=>'<div class="notice" role="status">'+msg+'</div>';
+const warning=msg=>'<div class="notice warning" role="status">'+msg+'</div>';
+const note=msg=>'<p class="note">'+msg+'</p>';
+const h2=text=>'<h2>'+text+'</h2>';
+const act=(text,code,disabled=false)=>'<div class="actions">'+btn(text,code,'primary',disabled)+'</div>';
+const unit=(label,value)=>'<div class="target"><small>'+label+'</small><strong class="value">'+value+'</strong></div>';
+const grid=(a,b)=>'<div class="smallgrid">'+a+b+'</div>';
+const noteDemo=()=>note(t('Interactive design sample. Bluetooth, Android pairing, Open with and Share are simulated.','Prototipo interactivo. Bluetooth, vinculación de Android, Abrir con y Compartir son simulaciones.'));
+function geo(){return '<figure class="geo"><div class="map"><img src="docs/srider-device/preview-topography.jpg" width="720" height="457" alt="'+t('Topographic map of Valsaín','Mapa topográfico de Valsaín')+'"><svg viewBox="0 0 720 457" aria-hidden="true"><defs><path id="track" d="M335 188 L286 174 250 172 197 195 145 226 145 257 184 281 243 277 275 255 311 236 335 188"/></defs><use href="#track" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round"/><use href="#track" fill="none" stroke="#196b4c" stroke-width="5.5" stroke-linejoin="round"/><circle cx="335" cy="188" r="9" fill="#133b32" stroke="white" stroke-width="4"/></svg></div><figcaption><span>'+t('Sample track · start and finish in Valsaín','Ruta de ejemplo · salida y llegada en Valsaín')+'</span><a href="https://api-maps.ign.es/collections/mtn_rasterizado?f=html" target="_blank" rel="noreferrer">Mapa MTN España · IGN España · CC BY 4.0</a></figcaption></figure>'}
+function connText(){return !app.paired?t('No device paired','Sin vincular'):!connected()?deviceLabel()+' · '+t('Offline','Sin conexión'):deviceLabel()+' · '+t('Connected','Conectado')}
+function syncText(){return ({idle:ready()?t('Ready for sync','Listo para sincronizar'):t('Waiting for device','Esperando al dispositivo'),running:t('Synchronizing files…','Sincronizando archivos…'),done:t('Sync complete','Sincronización completada'),retry:t('Interrupted · retry available','Interrumpida · puedes reintentar'),busy:t('Device busy · retry later','Dispositivo ocupado · reintenta después')})[app.sync]}
+const brandMark='<svg class="sr-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21 12 3h6L7 21zm10 0 8-13h4l-8 13z"/></svg>S-Riders';
+const navPaths={today:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4"/>',rides:'<path d="M3 17l6-10 5 8 4-6 3 8z"/>',routes:'<path d="M6 5v8a4 4 0 0 0 8 0V9a3 3 0 0 1 6 0v8"/><circle cx="6" cy="4" r="2"/>',workouts:'<path d="M2 13h5l3-8 4 14 3-7h5"/>',settings:'<path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6m8 0v6m-6 0v6"/>'};
+const icon=k=>'<svg class="navico" viewBox="0 0 24 24" aria-hidden="true">'+(navPaths[k]||'')+'</svg>';
+function today(){
+ const _row=(kind,id)=>{const x=find(id);return x?entry(nm(x),name(kind),'item:'+x.id,status(x),cssStatus(x)):entry(name(kind),t('None selected','Sin selección'),kind)};
+ const weather=app.planRoute?'<div class="weatherbox"><div class="split"><h2>'+t('Weather on route','Tiempo en la ruta')+'</h2><small>'+t('Sample','Ejemplo')+'</small></div><p>09:00 · <strong>12 °C</strong></p><p>'+t('NW wind 11 km/h · Rain 10%','Viento NO 11 km/h · Lluvia 10 %')+'</p></div>':'';
+ const queueVisible=['running','retry','busy'].includes(app.sync)||items.some(item=>item.queued&&!item.arch);
+ return '<p class="app-brand">'+brandMark+'</p><div class="daytitle"><h1 tabindex="-1">'+name('today')+'</h1><small>'+t('Fri, Dec 4','Vie., 4 dic.')+'</small></div>'+h2(t('Ride plan','Plan de la salida'))+_row('routes',app.planRoute)+_row('workouts',app.planWorkout)+'<div class="quick compact">'+btn(t('Sync','Sincronizar'),'syncToday','primary')+btn(t('Import file','Importar archivo'),'files')+'</div>'+weather+(queueVisible?entry(name('queue'),syncText(),'queue'):'')+(freePhone()<phoneWarning?entry(t('Low phone storage','Poco espacio en el teléfono'),name('storage'),'storage',t('Review','Revisar'),'warn'):'')+(ready()&&freeDevice()<deviceWarning?entry(t('Low S510 storage','Poco espacio en S510'),name('review'),'review',t('Review','Revisar'),'warn'):'');
+}
+function itemRow(x){return entry(nm(x),x.source,'item:'+x.id,status(x),cssStatus(x))}
+
+
+function devices(){return head('devices',name('settings'))+(pairedIds.size?[...pairedIds].map(id=>entry(models[id],id===activeId?connText():t('Paired','Vinculado'),'unit:'+id,id===activeId?t('Active','Activo'):t('Select','Seleccionar'))).join(''):note(t('Pair a bike computer to sync its files.','Vincula un ciclocomputador para sincronizar sus archivos.')))+act(t('Add S510','Añadir S510'),'search',pairedIds.size===2)}
+function pairPage(){let html=btn('‹ '+name('devices'),'devices','back')+head('pairing','Bluetooth LE');
+ html+=note(t('On S510, open PHONE → PAIR. This is a pairing simulation.','En el S510, abre PHONE → PAIR. Esta vinculación es una simulación.'));
+ if(app.stage==='search')return html+notice(t('Searching nearby…','Buscando dispositivos…'))+btn(t('Cancel','Cancelar'),'devices','inline');
+ if(app.stage==='confirm')return html+'<div class="panel"><span class="label">'+t('Sample Android prompt','Diálogo de Android de ejemplo')+'</span>'+h2(models[candidate])+note(t('Allow this phone to pair with the device?','¿Permitir que este teléfono se vincule con el dispositivo?'))+'</div>'+act(t('Pair','Vincular'),'pair')+btn(t('Cancel','Cancelar'),'devices','inline');
+ return html+h2(t('Choose a device','Elige un dispositivo'))+Object.keys(models).filter(id=>!pairedIds.has(id)).map(id=>entry(models[id],t('Found nearby','Detectado cerca'),'select:'+id)).join('');
+}
+function device(){if(!activeId)return devices();let html=btn('‹ '+name('devices'),'devices','back')+head('device',deviceLabel());
+ html+='<div class="panel"><span class="label">'+t('Pairing','Vinculación')+'</span>'+h2(t('Paired','Vinculado'))+note(connText())+'</div>'+entry(t('File service','Servicio de archivos'),app.link==='checking'?t('Checking…','Verificando…'):ready()?t('Ready for sync','Listo para sincronizar'):t('Offline','Sin conexión'),'queue')+note(syncText());
+ if(!connected())html+=act(t('Reconnect','Reconectar'),'connect');else html+=act(app.sync==='retry'?t('Retry sync','Reintentar'):app.cycle?t('Resync','Sincronizar de nuevo'):t('Sync now','Sincronizar ahora'),'sync',!ready()||app.sync==='running');
+ html+=entry(name('queue'),syncText(),'queue')+entry(name('config'),t('Preview of settings groups','Vista previa de los grupos'),'config')+entry(name('storage'),deviceLabel(),'storage');
+ if(connected())html+=btn(t('Simulate lost connection','Simular pérdida de conexión'),'drop','inline');return html;
+}
+function configPage(){return btn('‹ '+name('device'),'device','back')+head('config',deviceLabel())+note(t('Planned feature. These groups are configured on the S510 today.','Función prevista. Hoy estos grupos se configuran en el S510.'))+[['Ride pages','Páginas de datos'],['Sensors','Sensores'],['Language','Idioma'],['Display','Pantalla'],['Phone','Teléfono'],['Maps','Mapas'],['System','Sistema']].map(([en,es])=>'<div class="row">'+t(en,es)+'</div>').join('')}
+function preferenceGroup(key,legend,options){
+ const controls=options.map(([value,label])=>{
+   const language=key==='lang'?' lang="'+value+'"':'';
+   const checked=app[key]===value?' checked':'';
+   return '<label><input type="radio" name="pref-'+key+'" data-pref="'+key+'" value="'+value+'"'+checked+'><span class="pref-face"'+language+'>'+label+'</span></label>';
+ }).join('');
+ return '<fieldset class="pref-group"><legend>'+legend+'</legend><div class="pref-segments">'+controls+'</div></fieldset>';
+}
+function menus(){return head('settings')+entry(name('devices'),deviceLabel(),'devices')+entry(name('integrations'),'Strava · Intervals.icu','integrations')+entry(name('storage'),t('Phone and device space','Espacio del teléfono y del dispositivo'),'storage')+entry(name('archives'),t('Routes, workouts and rides','Rutas, entrenos y salidas'),'archives')+h2(t('Preferences','Preferencias'))
+ +preferenceGroup('lang',t('Language','Idioma'),[['en','English'],['es','Español']])
+ +preferenceGroup('theme',t('Appearance','Apariencia'),[['system',t('System','Sistema')],['light',t('Light','Claro')],['dark',t('Dark','Oscuro')]])
+ +entry(name('about'),'S-Riders · Pixel 8 Pro','about')}
+function about(){
+ return head('about','S-Riders')+'<div class="panel"><p class="app-brand">'+brandMark+'</p>'+
+   h2(t('Android companion for Rider S510','Aplicación Android para Rider S510'))+
+   note(t('Beta design preview · Pixel 8 Pro · EN / ES','Prototipo de la beta · Pixel 8 Pro · EN / ES'))+'</div>'+
+   '<p><a href="docs/srider-device/s510-interface.html">'+t('Open the S510 interface','Ver la interfaz del S510')+'</a></p>'+
+   noteDemo()+btn(lowSpace?t('Sample: normal storage','Ejemplo: espacio normal'):t('Sample: low storage','Ejemplo: poco espacio'),'lowDemo','inline')+
+   entry(name('files'),'GPX · FIT','files');
+}
+function lib(kind){
+ const rs=kind==='routes',active=items.filter(x=>x.kind===kind&&!x.arch);
+ return '<p class="kicker">'+t('On this phone','En el teléfono')+'</p><div class="topbar"><h1 tabindex="-1">'+name(kind)+'</h1>'+btn('+ '+t('Add','Añadir'),rs?'gpx':'workfile','secondary compact-add')+'</div>'+active.map(itemRow).join('')+(active.length?'':note(t('No files yet.','Todavía no hay archivos.')));
+}
+function archivePage(){return head('archives',name('settings'))+['routes','workouts','rides'].map(k=>h2(name(k))+items.filter(x=>x.kind===k&&x.arch).map(x=>k==='rides'?entry(nm(x),x.source,'item:'+x.id):itemRow(x)).join('')).join('')+(app.rideArchive?h2(name('rides'))+entry(t('Valsaín morning ride','Salida matinal en Valsaín'),'FIT','rd'):'')+note(t('Archived files stay on the phone and are excluded from automatic transfers.','Los archivos archivados siguen en el teléfono y quedan fuera de las transferencias automáticas.'))}
+function tabBar(){return '<div class="choices compact">'+[['active',t('Active','Activos')],['archive',t('Archive','Archivo')]].map(([v,label])=>'<button aria-pressed="'+(app.tab===v)+'" data-act="tab:'+v+'">'+label+'</button>').join('')+'</div>'}
+function importedInfo(x){return grid(unit(t('Format','Formato'),x.source),unit(t('Size','Tamaño'),num(x.bytes/1024)+' KiB'))
+ +(Number.isFinite(x.distance)?grid(unit(t('Distance','Distancia'),num(x.distance)+' km'),unit(t('Track points','Puntos de la ruta'),num(x.points))):'');}
+function itemPage(){const x=find(app.current);const isRoute=x.kind==='routes';
+ if(x.kind==='rides')return btn('‹ '+name('rides'),'rides','back')+'<p class="kicker">FIT</p><h1 tabindex="-1">'+nm(x)+'</h1>'+importedInfo(x)
+   +btn(x.arch?t('Restore to library','Restaurar en la biblioteca'):t('Archive ride','Archivar salida'),'archItem','inline');
+ let html=btn('‹ '+name(x.kind),x.kind,'back')+'<p class="kicker">'+x.source+'</p><h1 tabindex="-1">'+nm(x)+'</h1><p class="'+cssStatus(x)+'">'+status(x)+'</p>';
+ html+=note((activeId?deviceLabel():t('No active device','Sin dispositivo activo'))+' · '+(x.queued?t('Queued for transfer','En cola para transferir'):x.check?t('Latest comparison unconfirmed','Última comparación sin confirmar'):app.checked?t('Checked ','Verificado ')+new Date(app.checked).toLocaleTimeString(app.lang,{hour:'2-digit',minute:'2-digit'}):t('No recent verification','Sin verificación reciente')));
+ if(x.queued&&app.sync==='retry')html+=notice(t('Transfer interrupted. Reconnect from Devices.','Transferencia interrumpida. Reconecta desde Dispositivos.'));
+ if(x.arch)html+=note(t('Archived on phone','Archivado en el teléfono'));
+ if(x.file)html+=importedInfo(x);
+ else if(x.id==='r1')html+=geo()+grid(unit(t('Distance','Distancia'),num(6.4)+' km'),unit(t('Ascent','Desnivel positivo'),'146 m'));
+ else if(isRoute)html+=note(t('Imported route. The Valsaín map covers only the sample track.','Ruta importada. El mapa de Valsaín cubre solo el recorrido de ejemplo.'));
+ else html+='<div class="panel"><span class="label">'+t('Sample workout','Entreno de ejemplo')+'</span><div><span class="metric">'+(x.id==='w1'?48:35)+'</span> min</div></div><div class="steps" role="img" aria-label="'+t('Sample interval blocks','Bloques de ejemplo')+'">'+[24,50,80,32,80,32,80,32,80,24].map(v=>'<span class="'+(v>65?'effort':'')+'" style="height:'+v+'%"></span>').join('')+'</div>';
+ if(!x.arch&&!x.queued&&(!x.sent||x.check))html+=act(activeId?t('Queue for S510','Añadir a la cola del S510'):t('Select a device','Seleccionar dispositivo'),activeId?'queueItem':'devices');
+ html+=btn(x.arch?t('Restore to library','Restaurar en la biblioteca'):t('Archive on phone','Archivar en el teléfono'),'archItem','inline')+note(t('Archiving keeps the file and excludes it from automatic transfers.','Al archivar se conserva el archivo y se excluye de las transferencias automáticas.'));
+ return html;
+}
+
+const fileTypes={
+  gpx:{accept:'.gpx,application/gpx+xml,.fit',kind:'routes'},
+  workfile:{accept:'.fit,.zwo,.erg,.mrc',kind:'workouts'},
+  files:{accept:'.gpx,application/gpx+xml,.fit'}
+};
+const filePicker=$('file-picker');
+let fileScope='files';
+let importPending=false;
+
+function openFilePicker(scope){
+  if(importPending)return;
+  fileScope=scope;
+  filePicker.accept=fileTypes[scope].accept;
+  filePicker.value='';
+  filePicker.click();
+}
+
+function parseWorkout(source,extension){
+  if(extension==='zwo'){
+    const root=parseXml(source);
+    if(root.localName!=='workout_file'||!root.querySelector('workout > *'))throw new Error('invalid');
+  }else{
+    const data=source.match(/^\s*\[COURSE DATA\][ \t]*\r?\n([\s\S]+?)^\s*\[END COURSE DATA\]/im);
+    const rows=data?.[1].trim().split(/\r?\n/).filter(line=>line.trim()&&!line.trimStart().startsWith(';'));
+    if(!rows||rows.length<2||rows.some(line=>!/^\s*\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s*$/.test(line)))throw new Error('invalid');
+  }
+  return {kind:'workouts',source:extension.toUpperCase()};
+}
+
+function parseXml(source){
+  if(/<!DOCTYPE|<!ENTITY/i.test(source))throw new Error('invalid');
+  const xml=new DOMParser().parseFromString(source,'application/xml');
+  if(xml.querySelector('parsererror'))throw new Error('invalid');
+  return xml.documentElement;
+}
+
+function parseGpx(source){
+  const root=parseXml(source);
+  if(root.localName!=='gpx')throw new Error('invalid');
+  const tracks=[...root.getElementsByTagNameNS('*','trkseg')];
+  const routes=[...root.getElementsByTagNameNS('*','rte')];
+  let distance=0,points=0,legs=0;
+  const radians=Math.PI/180;
+  for(const segment of [...tracks,...routes]){
+    let previous=null;
+    for(const point of segment.children){
+      if(point.localName!=='trkpt'&&point.localName!=='rtept')continue;
+      const lat=point.getAttribute('lat'),lon=point.getAttribute('lon');
+      const y=Number(lat),x=Number(lon);
+      if(!lat?.trim()||!lon?.trim()||!Number.isFinite(y)||!Number.isFinite(x)||Math.abs(y)>90||Math.abs(x)>180)throw new Error('invalid');
+      if(previous){
+        const [py,px]=previous;
+        const arc=Math.sin((y-py)*radians/2)**2+Math.cos(py*radians)*Math.cos(y*radians)*Math.sin((x-px)*radians/2)**2;
+        distance+=12742*Math.asin(Math.sqrt(Math.min(1,arc)));
+        legs++;
+      }
+      previous=[y,x];points++;
+    }
+  }
+  if(!legs)throw new Error('invalid');
+  return {kind:'routes',source:'GPX',distance,points};
+}
+
+function fitCrc(bytes){
+  let crc=0;
+  for(const byte of bytes){
+    crc^=byte;
+    for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xa001:0);
+  }
+  return crc;
+}
+
+function parseFit(bytes){
+  const view=new DataView(bytes.buffer);
+  const header=bytes[0];
+  if((header!==12&&header<14)||header>bytes.length-2||bytes.length<14)throw new Error('invalid');
+  const end=header+view.getUint32(4,true);
+  if(end+2!==bytes.length||fitCrc(bytes.subarray(0,end))!==view.getUint16(end,true))throw new Error('invalid');
+  if(header>=14&&view.getUint16(header-2,true)!==0&&fitCrc(bytes.subarray(0,header-2))!==view.getUint16(header-2,true))throw new Error('invalid');
+
+  const definitions=[];
+  for(let offset=header;offset<end;){
+    const tag=bytes[offset++];
+    const compressed=(tag&0x80)!==0;
+    const local=compressed?(tag>>5)&3:tag&15;
+    if(!compressed&&(tag&0x40)){
+      if(offset+5>end||bytes[offset+1]>1)throw new Error('invalid');
+      const global=view.getUint16(offset+2,bytes[offset+1]===0);
+      const fields=bytes[offset+4];
+      offset+=5;
+      if(offset+3*fields>end)throw new Error('invalid');
+      let size=0,typeOffset=-1,timestampSize=0;
+      for(let index=0;index<fields;index++){
+        const field=bytes[offset],fieldSize=bytes[offset+1];
+        if(global===0&&field===0&&fieldSize===1)typeOffset=size;
+        if(index===0&&field===253&&fieldSize===4)timestampSize=4;
+        size+=fieldSize;offset+=3;
+      }
+      if(tag&0x20){
+        if(offset>=end)throw new Error('invalid');
+        const developerFields=bytes[offset++];
+        if(offset+3*developerFields>end)throw new Error('invalid');
+        for(let index=0;index<developerFields;index++){size+=bytes[offset+1];offset+=3;}
+      }
+      definitions[local]={size,typeOffset,timestampSize};
+    }else{
+      const definition=definitions[local];
+      if(!definition||(compressed&&!definition.timestampSize))throw new Error('invalid');
+      const skipped=compressed?definition.timestampSize:0;
+      const next=offset+definition.size-skipped;
+      if(next>end)throw new Error('invalid');
+      if(definition.typeOffset>=skipped){
+        const type=bytes[offset+definition.typeOffset-skipped];
+        const kind={4:'rides',5:'workouts',6:'routes'}[type];
+        if(!kind)throw new Error('type');
+        return {kind,source:'FIT'};
+      }
+      offset=next;
+    }
+  }
+  throw new Error('invalid');
+}
+
+async function fileId(bytes){
+  if(globalThis.crypto?.subtle){
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    return 'file-'+Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
+  }
+  let first=2166136261,second=0;
+  for(const byte of bytes){first=Math.imul(first^byte,16777619);second=Math.imul(second,31)+byte|0;}
+  return 'file-'+bytes.length+'-'+(first>>>0).toString(16)+'-'+(second>>>0).toString(16);
+}
+
+function addImported(meta){
+  const x={...meta,mb:meta.bytes/1000000,arch:false,sent:false,exact:false,check:false,queued:false};
+  items.push(x);
+  return x;
+}
+
+function fileMessage(){
+  const m=app.fileMessage;
+  if(!m)return '';
+  const msg={
+    added:t('Added to ','Añadido a ')+(m.kind?name(m.kind):'')+'.',
+    duplicate:t('Already in your library.','Ya está en tu biblioteca.'),
+    mismatch:m.scope==='gpx'?t('Choose a GPX route or FIT Course.','Elige una ruta GPX o un FIT Course.'):t('Choose a FIT Workout, ZWO, ERG or MRC file.','Elige un archivo FIT Workout, ZWO, ERG o MRC.'),
+    type:t('File format is unsupported here.','Este formato de archivo no es compatible aquí.'),
+    size:t('Choose a file up to 16 MiB.','Elige un archivo de hasta 16 MiB.'),
+    invalid:t('Could not read this file. Check the format and try again.','No se pudo leer este archivo. Comprueba el formato e inténtalo de nuevo.')
+  }[m.status];
+  return '<div class="notice'+(m.error?' warning':'')+'" role="'+(m.error?'alert':'status')+'">'+msg+(m.file?' <strong>'+escapeText(m.file)+'</strong>':'')+'</div>';
+}
+
+async function importPickedFile(file,scope){
+  if(!file||importPending)return;
+  importPending=true;
+  let focus=false;
+  try{
+    if(!file.size)throw new Error('invalid');
+    if(file.size>16*1024*1024)throw new Error('size');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const extension=file.name.split('.').pop().toLowerCase();
+    const workout=['zwo','erg','mrc'].includes(extension);
+    let meta;
+    if(String.fromCharCode(...bytes.subarray(8,12))==='.FIT')meta=parseFit(bytes);
+    else if(workout&&scope==='workfile')meta=parseWorkout(new TextDecoder().decode(bytes),extension);
+    else if(!workout)meta=parseGpx(new TextDecoder().decode(bytes));
+    else throw new Error('type');
+    if(fileTypes[scope].kind&&meta.kind!==fileTypes[scope].kind)throw new Error('mismatch');
+    const id=await fileId(bytes);
+    const existing=find(id);
+    const x=existing||addImported({...meta,id,file:file.name,en:file.name,es:file.name,bytes:file.size});
+    if(x.arch&&x.kind!=='rides'){app.current=x.id;go('item');}
+    else{go(x.kind);if(x.arch)app.tab='archive';}
+    app.fileMessage={status:existing?'duplicate':'added',kind:x.kind,file:x.file};
+    save();focus=true;
+  }catch(error){
+    const status=['mismatch','type','size'].includes(error.message)?error.message:'invalid';
+    app.fileMessage={status,scope,error:true,file:file.name};
+  }finally{
+    importPending=false;
+    paint(focus);
+  }
+}
+
+function integrations(){return head('integrations',name('settings'))+['strava','intervals'].map(k=>entry(k==='strava'?'Strava':'Intervals.icu',k==='strava'?name('routes'):name('workouts'),k,services[k]?t('Connected','Conectado'):t('Connect','Conectar'))).join('')}
+function service(k){
+ const rs=k==='strava',label=rs?'Strava':'Intervals.icu',kind=rs?'routes':'workouts';
+ let html=btn('‹ '+name('integrations'),'integrations','back')+head(k,name('integrations'))+note(rs?t('Automatically imports all saved routes that Strava makes available to this account. A missing route can be imported from GPX.','Importa todas las rutas guardadas que Strava ofrece a esta cuenta. Si falta una ruta, puedes importar el GPX.'):t('Automatically imports cycling workouts from the next seven calendar days.','Importa automáticamente los entrenos de ciclismo de los próximos siete días.'));
+ if(!services[k])return html+act(t('Connect sample account','Conectar cuenta de ejemplo'),'serviceOn:'+k)+note(t('Demo connection. No real account is accessed.','Conexión de ejemplo. No se accede a una cuenta real.'));
+ const count=items.filter(x=>x.source===label).length;
+ html+='<div class="panel"><span class="label">'+t('Sample account connected','Cuenta de ejemplo conectada')+'</span>'+h2(count+' '+(rs?t('routes imported','rutas importadas'):t('workouts imported','entrenos importados')))+note(t('Phone library updated','Biblioteca del teléfono actualizada'))+'</div>'+entry(name(kind),t('Open phone library','Abrir la biblioteca del teléfono'),kind);
+ if(rs)html+='<label class="checkrow"><input type="checkbox" data-upload '+(services.upload?'checked':'')+'><span><strong>'+t('Upload synced rides to Strava','Subir salidas sincronizadas a Strava')+'</strong><small>'+t('New rides only. Uploads are simulated in this preview.','Solo salidas nuevas. Las subidas se simulan en este prototipo.')+'</small></span></label>'+note(t('Sample uploads: ','Subidas de ejemplo: ')+rideLog.filter(r=>r.uploaded).length)+(ready()?btn(t('Simulate a new ride sync','Simular una nueva salida sincronizada'),'sampleRide','inline',app.sync==='running'):'');
+ return html+btn(t('Disconnect sample account','Desconectar cuenta de ejemplo'),'serviceOff:'+k,'inline');
+}
+function rides(){
+ const archived=app.tab==='archive';
+ const sample=archived===app.rideArchive?entry(t('Valsaín morning ride','Salida matinal en Valsaín'),'4 Dec · '+num(6.4)+' km','rd'):'';
+ const imported=items.filter(x=>x.kind==='rides'&&x.arch===archived).map(x=>entry(nm(x),x.source,'item:'+x.id)).join('');
+ const legacy=app.fitOpened&&!archived?entry(t('Imported FIT ride','Salida FIT importada'),'FIT · '+t('sample byte stream','datos de ejemplo'),'fitDetail'):'';
+ const logged=archived?'':rideLog.map((r,idx)=>entry(t('Synced ride','Salida sincronizada')+' '+r.seq,models[r.unit]+' · FIT','loggedRide:'+idx,r.uploaded?'Strava ✓':t('On phone','En el teléfono'))).join('');
+ return head('rides',t('Phone library','Biblioteca del teléfono'))+tabBar()+(sample+imported+legacy+logged||note(t('No rides here.','No hay salidas aquí.')));
+}
+function rideDetail(){const logged=app.current.startsWith('log:')?rideLog[Number(app.current.slice(4))]:null;const sample=app.current==='importFit'||!!logged;return btn('‹ '+name('rides'),'rides','back')+head('rd',logged?models[logged.unit]+' · FIT':sample?'FIT':'Valsaín')+grid(unit(t('Distance','Distancia'),sample?'18 km':num(6.4)+' km'),unit(t('Moving time','Tiempo en movimiento'),sample?'48:00':'22:36'))+grid(unit(t('Ascent','Desnivel positivo'),sample?'310 m':'146 m'),unit(t('Average speed','Velocidad media'),num(sample?22.5:17)+' km/h'))+(sample?'':geo())+act(t('Share FIT','Compartir FIT'),'share')+(app.share?notice(t('Sample Android Sharesheet · original FIT. Nothing has been sent.','Menú Compartir de Android de ejemplo · FIT original. No se ha enviado nada.')):'')+(!sample?btn(app.rideArchive?t('Restore to library','Restaurar en la biblioteca'):t('Archive ride on phone','Archivar salida en el teléfono'),'archRide','inline'):'')+note(t('The original FIT stays available for history, statistics and sharing.','El FIT original se conserva para el historial, las estadísticas y la exportación.'))}
+const deviceWarning=40;
+let lowSpace=false;
+const phoneWarning=512;
+const freeDevice=()=>(lowSpace?38:3850)+app.deltaMB;
+const freePhone=()=>(lowSpace?312:8420)+(app.cache?0:300);
+const eligible=()=>ready()?items.filter(x=>x.sent&&x.exact&&!x.check&&!x.queued&&x.id!==app.planRoute&&x.id!==app.planWorkout):[];
+function storage(){return head('storage',deviceLabel())+grid(unit(t('Phone · free','Teléfono · libre'),num(freePhone())+' MB'),unit(t('S510 · free','S510 · libre'),ready()?num(freeDevice())+' MiB':'?'))+(ready()&&freeDevice()<deviceWarning?warning(t('Low storage on S510. Review verified copies stored on your phone.','Poco espacio en el S510. Revisa las copias verificadas que están guardadas en el teléfono.')):!ready()?note(t('Reconnect S510 to refresh device capacity.','Reconecta el S510 para consultar su espacio.')):'')+entry(name('review'),t('Review copies on S510','Revisar copias en el S510'),'review')+h2(t('Phone cache','Caché del teléfono'))+(freePhone()<phoneWarning?warning(t('Phone storage is low. Review optional map and preview cache below.','Queda poco espacio en el teléfono. Revisa la caché de mapas y vistas previas.')):'')+note(t('Map tiles and previews only. Archiving does not free space.','Solo mapas y vistas previas. Archivar no libera espacio.'))+act(app.cache?t('Review cache · 300 MB','Revisar caché · 300 MB'):t('Cache cleared','Caché vacía'),'cacheReview',!app.cache)+(app.confirm==='cache'?notice(t('Clear 300 MB of phone cache? Rides and original files stay.','¿Vaciar 300 MB de caché? Se conservan las salidas y archivos originales.'))+btn(t('Confirm cache cleanup','Confirmar limpieza de caché'),'clearCache')+btn(t('Cancel','Cancelar'),'cancelReview','inline'):'')+noteDemo()}
+function review(){const candidates=eligible();const selected=candidates.filter(x=>app.selected.includes(x.id));let html=btn('‹ '+name('storage'),'storage','back')+head('review','S510')+note(t('Remove only verified S510 copies. The phone library keeps the originals. Rides on S510 are protected.','Elimina solo copias verificadas del S510. Los originales se conservan en el teléfono. Las salidas del S510 están protegidas.'));
+ if(app.toast==='removed')html+=notice(t('Device copies removed in the demo. Stored on phone:','Copias eliminadas en la simulación. Se conservan en el teléfono:')+' '+app.last);
+ if(!ready())return html+entry(name('device'),t('A ready connection is required','Se necesita una conexión lista'),'device');
+ html+=candidates.map(x=>'<label class="checkrow"><input type="checkbox" data-copy="'+x.id+'" '+(selected.includes(x)?'checked':'')+(app.confirm===true?' disabled':'')+'><span><strong>'+nm(x)+'</strong><small>'+x.source+' · '+t('Exact copy on phone','Copia exacta en el teléfono')+'</small></span></label>').join('')||note(t('No eligible copies.','No hay copias aptas.'));
+ if(app.confirm===true&&selected.length){html+=notice(t('Remove from S510 only?','¿Eliminar solo del S510?')+' '+selected.map(nm).join(', '))+act(t('Confirm device removal','Confirmar eliminación del dispositivo'),'deleteCopies')+btn(t('Cancel','Cancelar'),'cancelReview','inline');}
+ else html+=act(t('Review selection','Revisar selección')+' ('+selected.length+')','confirmCopies',!selected.length);
+ return html+entry(name('routes')+' / '+name('workouts'),t('Open route library','Abrir biblioteca de rutas'),'routes')+entry(name('workouts'),t('Open workout library','Abrir biblioteca de entrenos'),'workouts');
+}
+function queue(){const jobs=items.filter(x=>x.queued&&!x.arch);return head('queue',deviceLabel()+' ↔ Pixel 8 Pro')+notice(syncText())+jobs.map(x=>entry(nm(x),x.source,'item:'+x.id,t('Queued','En cola'))).join('')+(jobs.length?'':note(t('No files waiting.','No hay archivos pendientes.')))+entry(name('devices'),deviceLabel(),'devices')+note(services.strava&&services.upload?t('New synced rides also go to Strava in this demo.','Las salidas nuevas sincronizadas también se suben a Strava en este ejemplo.'):t('New rides stay on the phone. Share a FIT from the ride details.','Las salidas nuevas se quedan en el teléfono. Comparte un FIT desde el detalle.'))}
+
+function paint(focus=false){document.documentElement.lang=app.lang;document.documentElement.dataset.theme=app.theme==='system'?(media&&media.matches?'dark':'light'):app.theme;document.title='S-Riders · '+name(app.view);
+ $('lead').textContent=t('Companion for Rider S510','Aplicación para Rider S510');$('context').textContent=t('Pixel 8 Pro design preview. Device pairing and transfers are simulated.','Prototipo para Pixel 8 Pro. La vinculación y las transferencias son simuladas.');$('devref').textContent=t('S510 interface','Interfaz del S510');$('mocktag').textContent=t('S-Riders · Interactive design preview','S-Riders · Prototipo interactivo');
+ $('connection').textContent=connText();$('connection').style.color=connected()?'var(--ok)':'var(--muted)';$('battery').textContent=connected()?t('Battery 78%','Batería 78 %'):'';
+ const activeTab=app.view==='item'?find(app.current).kind:app.view==='rd'?'rides':['devices','device','pairing','config','integrations','strava','intervals','about','archives','storage','review','queue'].includes(app.view)?'settings':app.view;
+ $('nav').innerHTML=tabs.map(k=>'<button data-act="'+k+'" aria-current="'+(k===activeTab)+'">'+icon(k)+name(k)+'</button>').join('');
+ $('demos').innerHTML=[...tabs,'devices','integrations','storage','queue','files'].map(k=>'<button data-act="'+k+'" aria-current="'+(app.view===k)+'">'+name(k)+' <span class="arrow">↗</span></button>').join('');
+ $('demos').innerHTML+=btn(lowSpace?t('Demo: normal storage','Ejemplo: espacio normal'):t('Demo: low storage','Ejemplo: poco espacio'),'lowDemo','scenario-action');
+ const renderers={today,rides,devices,pairing:pairPage,config:configPage,integrations,archives:archivePage,about,routes:()=>lib('routes'),workouts:()=>lib('workouts'),device,settings:menus,storage,review,queue,rd:rideDetail,item:itemPage,strava:()=>service('strava'),intervals:()=>service('intervals')};$('screen').innerHTML=renderers[app.view]()+fileMessage();if(focus)$('screen').querySelector('h1')?.focus({preventScroll:true});
+}
+function after(ms,fn){const token=app.simToken;window.setTimeout(()=>{if(app.simToken===token){fn();paint()}},ms)}
+function connect(syncRequested=false){if(!app.paired)return;app.simToken++;app.link='checking';app.sync='idle';after(650,()=>{app.link='ready';app.lastSeen=true;app.checked=Date.now();save();if(syncRequested||items.some(x=>x.queued&&!x.arch))runSync()})}
+function runSync(){if(!ready()||app.sync==='running')return;app.sync='running';after(1250,()=>{if(!ready())return;for(const x of items){if(x.queued&&!x.arch){x.queued=false;x.sent=true;x.exact=true;x.check=false}}if(sampleRidePending){const seq=1+rideLog.filter(r=>r.unit===activeId).length;rideLog.push({unit:activeId,seq,uploaded:services.strava&&services.upload});sampleRidePending=false}app.sync='done';app.checked=Date.now();app.cycle++;save()})}
+function go(to){app.view=to;app.confirm=false;app.selected=[];app.toast=null;app.fileMessage=null;app.share=false;if(['routes','workouts','rides'].includes(to))app.tab='active';if(to==='rd')app.current='ride'}
+function dispatch(code){const [cmd,arg]=code.split(':');let focus=true;
+ if(cmd==='item'){if(!find(arg))return;app.current=arg;go('item');}
+ else if(Object.hasOwn(fileTypes,cmd)){openFilePicker(cmd);return;}
+ else if(cmd in sections){go(cmd);}
+
+ else if(cmd==='search'){if(pairedIds.size===2)return;go('pairing');app.stage='search';const round=++searchRound;window.setTimeout(()=>{if(round===searchRound&&app.view==='pairing'){app.stage='found';paint()}},600);}
+ else if(cmd==='select'&&Object.hasOwn(models,arg)&&!pairedIds.has(arg)){candidate=arg;app.stage='confirm';}
+ else if(cmd==='pair'&&candidate&&!pairedIds.has(candidate)){pairedIds.add(candidate);activate(candidate);candidate=null;go('device');connect();}
+ else if(cmd==='unit'&&pairedIds.has(arg)){if(activeId!==arg){activate(arg);connect()}go('device');}
+ else if(cmd==='serviceOn'&&['strava','intervals'].includes(arg)){services[arg]=true;importService(arg);if(arg==='intervals'&&ready())runSync();}
+ else if(cmd==='serviceOff'&&['strava','intervals'].includes(arg)){services[arg]=false;if(arg==='strava')services.upload=false;}
+ else if(cmd==='sampleRide'&&services.strava&&ready()&&app.sync!=='running'){sampleRidePending=true;runSync();go('queue');}
+ else if(cmd==='loggedRide'&&Number.isInteger(Number(arg))&&rideLog[Number(arg)]){go('rd');app.current='log:'+arg;}
+ else if(cmd==='lowDemo'){lowSpace=!lowSpace;app.cache=true;go('storage');}
+ else if(cmd==='connect'){connect();}
+ else if(cmd==='drop'){app.simToken++;app.link='off';app.sync='retry';}
+ else if(cmd==='connection'){go('device');}
+ else if(cmd==='sync'){runSync();}
+ else if(cmd==='syncToday'){
+   if(!activeId)go('devices');
+   else if(ready()){runSync();go('queue');}
+   else{if(app.link!=='busy')connect(true);go('device');}
+ }
+ else if(cmd==='tab'){app.tab=arg;focus=false;}
+ else if(cmd==='fitDetail'){app.fitOpened=true;go('rd');app.current='importFit';}
+ else if(cmd==='queueItem'){const x=find(app.current);if(!x.arch){x.queued=true;if(x.kind==='routes')app.planRoute=x.id;else app.planWorkout=x.id;}go('queue');if(ready())runSync();}
+ else if(cmd==='archItem'){const x=find(app.current);x.arch=!x.arch;x.queued=false;if(x.arch){for(const l of Object.values(ledgers)){if(l.bits?.[x.id])l.bits[x.id].queued=false;if(l.route===x.id)l.route=null;if(l.workout===x.id)l.workout=null}if(app.planRoute===x.id)app.planRoute=null;if(app.planWorkout===x.id)app.planWorkout=null}go(x.arch?'archives':x.kind);}
+ else if(cmd==='archRide'){app.rideArchive=!app.rideArchive;go('rides');app.tab=app.rideArchive?'archive':'active';}
+ else if(cmd==='share'){app.share=!app.share;focus=false;}
+ else if(cmd==='cacheReview'){app.confirm='cache';focus=false;}
+ else if(cmd==='clearCache'&&app.confirm==='cache'){app.cache=false;app.confirm=false;}
+ else if(cmd==='confirmCopies'&&app.selected.length){app.confirm=true;}
+ else if(cmd==='cancelReview'){app.confirm=false;}
+ else if(cmd==='deleteCopies'&&app.confirm===true&&ready()){const picked=eligible().filter(x=>app.selected.includes(x.id));if(!picked.length)return;app.last=picked.map(nm).join(', ');picked.forEach(x=>{x.sent=false;x.exact=false;x.queued=false;app.deltaMB+=x.mb});app.selected=[];app.confirm=false;app.toast='removed';}
+ else return;save();paint(focus);
+}
+document.addEventListener('click',event=>{const b=event.target.closest('[data-act]');if(b&&!b.disabled)dispatch(b.dataset.act)});
+filePicker.addEventListener('change',()=>{void importPickedFile(filePicker.files[0],fileScope)});
+document.addEventListener('change',event=>{const c=event.target;if(c.hasAttribute('data-upload')&&services.strava){services.upload=c.checked===true;save();paint()}else if(c.dataset.pref){const k=c.dataset.pref;if(k==='lang'||k==='theme'){app[k]=c.value;save();paint();$('screen').querySelector('[data-pref="'+k+'"]:checked')?.focus({preventScroll:true})}}else if(c.dataset.copy){const id=c.dataset.copy;app.selected=app.selected.filter(x=>x!==id);if(c.checked)app.selected.push(id);paint();$('screen').querySelector('[data-copy="'+id+'"]')?.focus({preventScroll:true})}});
+media?.addEventListener?.('change',()=>{if(app.theme==='system')paint()});
+hydrate();if(app.paired)connect();paint();
+</script></body></html>

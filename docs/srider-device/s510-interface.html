@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>S-Riders · S510</title>
+<style>
+:root{--ink:#172722;--muted:#50665e;--paper:#f7f8f4;--line:#cdd5cb;--pine:#153b32;--orange:#ff874b;--mint:#ccefc9;--sans:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 var(--sans)}button,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #0080bb;outline-offset:2px}button:disabled{cursor:default;opacity:.55}h1,h2,h3,p{margin:0}.ico{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.17em;flex:none}button .ico{pointer-events:none}.mast{background:#153b32;color:#fff}.mast-inner,.layout{max-width:1376px;margin:auto;padding:0 clamp(16px,4vw,56px)}.mast-inner{height:54px;display:flex;align-items:center;gap:13px}.brand{display:flex;align-items:center;gap:9px;font:750 19px/1 var(--sans);letter-spacing:-.04em}.brand svg{width:37px;height:28px}.mast-sep{height:18px;border-left:1px solid #729087}.mast-sub{font-size:13px;color:#d6e2da}.mast-format{margin-left:auto;font:12px var(--mono);color:#d6e2da}.intro{padding:33px 0 25px;display:flex;align-items:end;justify-content:space-between;gap:20px}.intro h1{font-size:clamp(32px,4.1vw,58px);line-height:1.07;font-weight:620;letter-spacing:-.061em}.intro p{margin-top:9px;color:var(--muted)}.demo-tag{font-size:12px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--muted)}.demo-tag i{width:8px;height:8px;background:#58866a;border-radius:100%}.workbench{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(335px,1fr);gap:20px}.panel{border:1px solid var(--line);border-radius:17px;overflow:hidden;background:#fff}.panel-head{display:flex;gap:9px;align-items:center;padding:13px 20px;border-bottom:1px solid var(--line)}.panel-head h2{font-size:16px;letter-spacing:-.025em}.panel-head .spec{margin-left:auto;color:var(--muted);font:11px var(--mono)}.stage{min-height:485px;position:relative;display:grid;place-items:center;overflow:hidden;background:#dfe8db}.field-art{position:absolute;inset:0;width:100%;height:100%;color:#9ab09b;pointer-events:none}.unit{position:relative;padding:26px 15px 27px;border:2px solid #101915;border-radius:39px 39px 46px 46px;background:linear-gradient(115deg,#3b4540,#232c27 29%,#17201c 76%,#313a34);box-shadow:inset 0 0 0 2px #46524b,inset 0 -7px 9px #121a16,0 14px 18px -9px #18332666;isolation:isolate}.unit:before{content:"";position:absolute;top:10px;left:calc(50% - 13px);width:26px;height:3px;border-radius:3px;background:#657169}.unit:after{content:"S510";position:absolute;bottom:7px;left:0;right:0;color:#a7b4a9;font:italic 700 12px/1 var(--sans);text-align:center;letter-spacing:.12em}.sidekey{position:absolute;z-index:-1;width:8px;height:40px;border:1px solid #26332b;background:#4c5a50;border-radius:4px;padding:0}.sidekey.left{left:-7px}.sidekey.right{right:-7px}.sidekey.high{top:91px}.sidekey.low{bottom:75px}.sidekey[data-do="start"]{background:#c56d42}.screen{position:relative;width:240px;height:320px;overflow:hidden;border-radius:5px;background:var(--lcd);color:var(--fg);outline:4px solid #121915;--lcd:#f7f9ef;--fg:#14261e;--dim:#40584a;--edge:#c5cebf;--tile:#e7eddf;--active:#d3eaca;--route:#196b4c;--action:#ff8c4e;font:15px/1.17 var(--sans);letter-spacing:-.024em;display:flex;flex-direction:column}.screen.dark{--lcd:#14231e;--fg:#f5f8eb;--dim:#c0d0bf;--edge:#4a5b4f;--tile:#24392f;--active:#345543;--route:#b9edc4;--action:#ff945e}.screen .status{height:25px;flex:none;padding:0 9px;display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--edge);font:700 10px/1 var(--mono);letter-spacing:0}.status .stat{display:flex;align-items:center;gap:2px}.status .time{margin-left:auto}.status .ico{width:13px;height:13px}.lcd-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px;gap:6px}.lcd-body h3{font-size:22px;line-height:1.07;letter-spacing:-.045em}.lcd-body small,.dim{color:var(--dim)}.lcd-body small{font-size:12px}.screen button{border:1px solid var(--edge);background:var(--tile);color:var(--fg);border-radius:6px;font-size:14px;font-weight:650;line-height:1.1;padding:7px 9px;min-height:29px}.screen .cta{background:var(--action);border-color:var(--action);color:#22291e;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:750}.screen .startbig{min-height:47px;font-size:20px}.screen .screenrow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:35px;background:none;border:0;border-bottom:1px solid var(--edge);border-radius:0;padding:6px 1px}.screenrow .tail{margin-left:auto;font:750 15px var(--sans);color:var(--dim)}.screenrow .rowtext{display:flex;flex-direction:column;gap:2px;min-width:0}.screenrow .rowtext small{font-weight:480;font-size:11px}.screen .screenrow.selected{background:var(--active)}.topline{display:flex;align-items:center;gap:6px;min-height:28px}.topline h3{flex:1}.screen .back,.screen .mini{min-width:27px;min-height:25px;padding:2px;background:none;border:0}.screen .back .ico,.screen .mini .ico{width:18px;height:18px}.home-heading{display:flex;align-items:center;gap:9px;margin:5px 0 3px}.home-heading .emblem{width:39px;height:39px;border:1px solid var(--edge);color:var(--route);border-radius:50%;display:grid;place-items:center}.home-heading .emblem .ico{width:26px;height:26px}.home-heading h3{font-size:26px}.screen .thin{min-height:25px;font-size:12px;padding:4px 7px}.screen .footerctrl{margin-top:auto;display:flex;align-items:center;gap:5px}.footerctrl>*{flex:1}.footerctrl .ico{width:14px;height:14px}.rowpair{display:flex;gap:5px}.rowpair>*{flex:1}.volume-line{display:flex;align-items:center;justify-content:space-between;gap:4px}.volume-line button{min-width:36px}.tallrow{min-height:42px!important}.smallcopy{font-size:13px;line-height:1.28;color:var(--dim)}.home-quick{margin-top:auto}.now{background:var(--active);color:var(--fg);font-size:12px;padding:5px 7px;border-radius:3px;display:flex;align-items:center;gap:5px}.ride-page{padding:6px 8px;gap:4px}.meter-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--dim);font-weight:650}.meter-head .lamp{width:7px;height:7px;background:#db652e;display:inline-block;border-radius:50%;margin-right:4px}.metric{display:flex;align-items:baseline;gap:4px}.metric b{font:740 45px/1.02 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.065em}.metric small{font-weight:650}.primary-metric{padding:6px 1px;border-bottom:1px solid var(--edge)}.metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.metric-box{padding:5px;background:var(--tile);border-radius:4px;line-height:1}.metric-box b{display:block;margin-top:3px;font:700 22px/1 var(--sans);letter-spacing:-.045em;font-variant-numeric:tabular-nums}.nav-alert{background:var(--fg);color:var(--lcd);display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:4px;font-size:13px;font-weight:700}.tone{font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px}.mapbox{flex:1;min-height:42px;border:1px solid var(--edge);border-radius:4px;overflow:hidden;position:relative;background:#e0ead9}.mapbox svg{width:100%;height:100%;position:absolute;inset:0}.map-scale{position:absolute;bottom:3px;right:4px;background:#ffffffe8;color:#26392b;font:9px var(--mono);padding:1px 3px;border-bottom:2px solid #415546}.mapblank{flex:1;background:var(--tile);padding:10px;display:grid;align-content:center;justify-items:center;gap:6px;text-align:center}.mapblank>.ico{width:29px;height:29px}.screen select{width:100%;height:29px;border:1px solid var(--edge);background:var(--tile);color:var(--fg);border-radius:4px;font-size:13px}.screen label.field{font-size:12px;color:var(--dim);display:block}.workbars{height:40px;display:flex;align-items:end;gap:2px;border-bottom:1px solid var(--edge)}.workbars i{flex:1;background:var(--edge)}.workbars i.current{background:var(--route)}.screen .notice{position:absolute;bottom:37px;left:8px;right:8px;border-radius:5px;padding:5px;background:var(--fg);color:var(--lcd);text-align:center;font-size:12px;pointer-events:none}.screen .notice:empty{display:none}.keybank{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}.keybank button{border:0;border-right:1px solid var(--line);background:#fafbf7;padding:13px 4px;display:flex;justify-content:center;align-items:center;gap:5px;font-size:12px;font-weight:650}.keybank button:last-child{border-right:0}.keybank button:hover,.lab button:hover{background:#e8eee5}.keybank kbd{font:10px var(--mono);color:var(--muted);border:1px solid var(--line);padding:1px 3px;border-radius:3px}
+.phone-stage{background:#edf1ea;min-height:485px;display:grid;place-items:center;padding:14px}.phone{width:min(100%,354px);border:1px solid #c2cec0;border-radius:24px;background:#fcfdf9;box-shadow:0 6px 16px #253a2910;overflow:hidden}.phone-status{display:flex;align-items:center;justify-content:space-between;padding:8px 17px 2px;color:#445448;font:650 10px var(--mono)}.phone-status span:last-child{display:flex;gap:4px}.app{padding:8px 15px 13px;min-height:308px}.app-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.app h3{font-size:24px;line-height:1;letter-spacing:-.055em}.app button{border:1px solid var(--line);border-radius:7px;background:#f5f7f0;font-size:12px;font-weight:650;padding:6px 8px}.app .conn{background:#214d3e;color:#fff;border-radius:11px;display:flex;gap:9px;align-items:center;padding:10px 12px}.app .conn strong{font-size:18px;line-height:1.2;letter-spacing:-.045em}.conn small{display:block;font-size:11px;color:#d8e8dc}.conn .ico{width:25px;height:25px}.conn .conn-dot{width:8px;height:8px;border-radius:50%;background:#bde8a5;margin-left:auto}.conn .conn-dot.off{background:#a6b2a8}.app h4{margin:13px 0 3px;font-size:13px}.app .sendrow{display:flex;align-items:center;gap:8px;border:0;border-bottom:1px solid #e1e7dc;background:none;text-align:left;border-radius:0;padding:8px 0;width:100%;font-size:13px}.sendrow .tileicon{width:27px;height:27px;border-radius:6px;background:#e8efdF;display:grid;place-items:center;color:#355a40}.sendrow .copy{flex:1;display:grid;gap:1px}.sendrow small{font-size:10px;font-weight:450;color:var(--muted)}.sendrow .end{color:#4b6557}.app .queue-msg,.app .note{font-size:12px;line-height:1.35;color:var(--muted);margin:8px 0}.phone-nav{display:grid;grid-template-columns:repeat(3,1fr);background:#eff3ea;border-top:1px solid #d6dfd1}.phone-nav button{background:none;border:0;padding:7px 2px 6px;font-size:10px;display:flex;gap:3px;align-items:center;flex-direction:column;color:var(--muted)}.phone-nav button.active{font-weight:750;color:#164d33;background:#e0ebda}.phone-nav .ico{width:16px;height:16px}.phonefooter{border-top:1px solid var(--line);padding:12px 16px;font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:10px}.phonefooter a{color:#21513e}.phonefooter .ico{margin-right:4px}.app .qrow{font-size:12px;border-bottom:1px solid var(--line);padding:6px 0;display:flex;align-items:center;justify-content:space-between;gap:4px}.qrow em{font-style:normal;color:var(--muted);font-size:11px}.app .btnline{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.app .toggle{display:flex;align-items:center;justify-content:space-between;width:100%;margin:8px 0}.toggle b{padding:3px 6px;background:#dde9d6;border-radius:4px}.lab{margin:20px 0 27px;padding:15px 18px;background:#eef2e9;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}.lab h2{font-size:15px;margin-right:3px}.lab label{font-size:12px;display:flex;align-items:center;gap:5px;color:var(--muted)}.lab select,.lab button{border:1px solid #bfcdbb;background:#fff;color:var(--ink);border-radius:6px;padding:5px;font-size:12px}.lab button{padding:6px 9px}.host-note{font-size:12px;color:var(--muted);padding-bottom:24px}.host-note a{color:#285147}.only-sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}.scroller{overflow:auto;min-height:0}.lcd-body .scroller .screenrow{min-height:31px}.phone-stage[aria-busy=true] .phone{opacity:.85}
+@media(max-width:900px){.workbench{grid-template-columns:minmax(290px,1.12fr) minmax(290px,1fr);gap:12px}.layout,.mast-inner{padding-left:16px;padding-right:16px}.stage,.phone-stage{min-height:446px}.keybank kbd{display:none}.lab{gap:8px}}
+@media(max-width:680px){.workbench{grid-template-columns:1fr}.intro{padding:20px 0 15px;align-items:start}.intro p{font-size:13px}.demo-tag{display:none}.stage{min-height:416px}.phone-stage{min-height:0;padding:16px}.mast-format{font-size:10px}.panel-head{padding:10px 14px}.keybank kbd{display:inline}.lab{margin-top:12px}.lab h2{width:100%}}@media(max-width:370px){.layout,.mast-inner{padding-left:8px;padding-right:8px}.mast-sub{font-size:11px}.keybank kbd,.mast-format{display:none}}
+/* Device display at its native logical size. */
+.screen .status{margin:0;width:100%;border:0;border-bottom:1px solid var(--edge);border-radius:0;background:transparent;color:var(--fg);min-height:25px;height:25px;padding:0 8px;font:700 10px/1 var(--mono)}
+.screen button.status{background:var(--tile)}.radar-lost{color:#a33c23;display:flex;align-items:center;font-weight:800}.dark .radar-lost{color:#ff9f7d}
+.screen .home-body{padding:14px 12px 12px;gap:0}
+.screen .home-brand{height:36px;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--route);font-size:26px;font-weight:780;letter-spacing:-.06em}
+.home-brand svg{width:24px;height:24px;flex:none;fill:currentColor}
+.home-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:8px;flex:1}
+.screen .home-tile{height:113px;min-width:0;border-radius:11px;display:grid;grid-template-rows:24px 33px 28px;justify-items:center;align-items:center;align-content:center;gap:2px;text-align:center;padding:9px 5px}
+.screen .ride-tile{background:#d7e8d9;color:#1c3e30;border-color:#94b3a0}.screen.dark .ride-tile{background:#294b3b;color:#eff8ed;border-color:#5a826a}
+.screen .ride-tile small{color:inherit}.screen .today-tile{background:var(--tile);color:var(--fg)}
+.home-tile>.ico{width:24px;height:24px}.home-tile strong{font-size:19px;letter-spacing:-.035em;line-height:1.08;overflow-wrap:anywhere}
+.home-tile small{font-size:12px;font-weight:600;line-height:1.16;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.screen .home-settings{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:44px;border-radius:11px;font-size:15px}
+.today-card,.ride-feature{background:var(--active);border-radius:5px;padding:10px;display:flex;flex-direction:column;gap:5px}.today-card b{font-size:23px}.today-card p{font-size:14px}.topline{flex:none}.scroller{overscroll-behavior:contain;scrollbar-width:thin}.quick-scroll{display:flex;flex-direction:column;gap:5px}.screen select{font-size:14px;height:32px}.select-row{display:block;margin:0 0 6px}.select-row>span{display:block;color:var(--dim);font-size:12px;margin-bottom:2px}.layout-diagram{width:40px;height:46px;display:grid;padding:2px;border:1px solid var(--dim);border-radius:3px;gap:1px;grid-template-columns:1fr 1fr}.layout-diagram i{background:var(--active);border:1px solid var(--edge)}.layout-diagram.d1,.layout-diagram.d2:not(.with-feature){grid-template-columns:1fr}.layout-diagram.d3:not(.with-feature) i:first-child,.layout-diagram.d5 i:first-child,.layout-diagram .feature-box{grid-column:span 2}.layout-diagram.d1 .feature-box{grid-column:auto}.screen .toggle-page{align-self:flex-start;padding:3px 8px;min-height:25px;font-size:12px}.screen .toggle-page[aria-pressed=true]{background:var(--active)}.screen .remove{align-self:flex-start;color:#a1432c}.dark .remove{color:#ffad88}.quick-scroll{gap:6px}.quick-scroll>.screenrow{flex:none}.quick-scroll>b{font-size:17px}.screen .notice{bottom:8px}
+.screen .ride-page{position:relative;flex-direction:row;padding:0;gap:0}.ride-core{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding:3px}
+.ride-core.is-map{gap:0;padding:0}.ride-alerts{position:absolute;z-index:2;inset:4px 4px auto;display:grid;gap:3px;pointer-events:none}
+.screen .rec-dot{width:7px;height:7px;border-radius:50%;background:#df6446;flex:none}
+.ride-zones{position:absolute;inset:0;z-index:3;display:grid;grid-template-rows:1fr 1fr;touch-action:pan-y}
+.screen .ride-zone{background:transparent;border:0;border-radius:0;padding:0;min-height:0;touch-action:pan-y}
+.screen .ride-zone:focus-visible{outline-offset:-3px}
+.ride-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:1px;background:var(--edge)}.ride-grid.count-1,.ride-grid.count-2:not(.compact){grid-template-columns:1fr}.ride-grid.count-3 .ride-cell:first-child,.ride-grid.count-5 .ride-cell:first-child{grid-column:span 2}
+.ride-cell{container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:4px 2px;background:var(--lcd);min-width:0;overflow:hidden}
+.ride-cell small{font-weight:650;font-size:clamp(11px,13cqw,15px);line-height:1.08;overflow-wrap:anywhere}
+.cell-reading{display:flex;align-items:baseline;justify-content:center;gap:3px;max-width:100%;white-space:nowrap}
+.ride-cell strong{font:750 clamp(22px,min(43cqh,29cqw),58px)/.98 var(--sans);letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+.ride-cell strong.clock-value{font-size:clamp(15px,min(43cqh,16cqw),41px)}
+.ride-cell em{color:var(--dim);font-size:clamp(10px,11cqw,13px);font-weight:650;font-style:normal}
+.ride-grid.compact{flex:0 0 auto;grid-auto-rows:54px}.ride-grid.compact.count-3 .ride-cell:first-child{grid-column:span 2}
+.ride-grid.map-fields{grid-auto-rows:55px;border-top:1px solid var(--edge)}
+.ride-core.is-map .mapbox,.ride-core.is-map .mapblank{border:0;border-radius:0;min-height:0}
+.map-caption{position:absolute;inset:auto auto 6px 6px;max-width:calc(100% - 65px);padding:3px 5px;background:#f7f9ef;color:#172722;border-radius:3px;font-size:11px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ride-core.is-map .map-caption{z-index:1}
+.ride-feature{flex:1;min-height:0;justify-content:center;overflow:hidden}.ride-feature b{font-size:39px;line-height:1.03;letter-spacing:-.06em}.ride-feature>b.paused-clock{font-size:34px}.ride-feature svg{color:var(--route);height:60px;width:100%}.ride-feature .workbars{flex:none}.zonebar{display:flex;gap:3px;height:8px}.zonebar i{height:100%;flex:1;background:var(--edge);border-radius:2px}.zonebar .lit{background:var(--route)}
+.radar-lane{position:absolute;z-index:2;inset:0 0 0 auto;width:14px;overflow:hidden;background:#ffd86d;border-left:1px solid #2b251c;pointer-events:none}
+.radar-lane.urgent{background:#fa725f}
+.radar-lane::before{content:"";position:absolute;left:6px;inset-block:14px 4px;border-left:1px solid #6e402b}
+.rider-dot,.car{position:absolute;left:2px;width:9px;border:1px solid #432822}
+.rider-dot{top:4px;height:9px;border-radius:50%;background:#30271c}
+.car{height:13px;border-radius:3px;background:#fff2ad}.car.fast{background:#8c241b;border-color:#fff1d2}
+.screen .quick-return{flex:none;padding:0;background:var(--lcd);border:0;border-radius:0;text-align:left}
+.quick-return .status{width:100%;color:var(--dim)}
+.quick-back-label{height:44px;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--fg);font-size:17px}
+.screen .quick-body{padding:5px 8px 8px;gap:4px}
+.quick-track{display:flex;align-items:center;gap:5px;flex:none;height:22px;min-width:0}
+.quick-track b,.quick-choice span,.quick-choice small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.quick-media,.quick-stepper,.quick-choices{display:grid;gap:4px;flex:none}
+.quick-media{grid-template-columns:1fr 1.16fr 1fr}
+.quick-stepper{grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr)}
+.quick-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+.screen .quick-key{min-height:52px;display:grid;place-items:center;padding:0}
+.screen .quick-key .ico{width:27px;height:27px}.screen .quick-key.playback{background:var(--active)}
+.screen .quick-step{min-height:46px;padding:0;font-size:26px}
+.quick-level{display:grid;align-content:center;justify-items:center;line-height:1.04;gap:2px}
+.screen .quick-choice{min-height:50px;display:grid;justify-items:center;align-content:center;gap:2px;padding:3px 4px}
+.quick-choice span,.quick-choice small{max-width:100%}
+.screen .recommendation{background:var(--active);text-align:left;align-items:flex-start;line-height:1.15;padding:8px 10px}
+.screen .edit-body{padding:6px;gap:5px}
+.edit-content{display:contents}
+.edit-preview{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;border:1px solid var(--edge);background:var(--edge);overflow:hidden}
+.edit-preview .ride-feature{border-radius:0;padding:5px 8px}.edit-preview .ride-feature b{font-size:29px}
+.edit-preview .ride-feature svg{height:min(45px,45%)}
+.screen .edit-cell{border:0;border-radius:0;padding:4px 7px;background:var(--lcd);min-height:0;font:inherit;position:relative}
+.screen .edit-cell::after{content:"";position:absolute;inset:2px;border:1px dashed var(--edge);pointer-events:none}
+.screen .edit-cell:hover::after,.screen .edit-cell:focus-visible::after{border-color:var(--route)}
+.edit-preview .ride-grid.compact{grid-auto-rows:44px}
+.edit-preview .mapbox,.edit-preview .mapblank{border:0;border-radius:0;min-height:0}
+.screen .editor-sheet{position:absolute;z-index:5;inset:auto 0 0;max-height:calc(100% - 33px);display:flex;flex-direction:column;gap:7px;background:var(--lcd);padding:8px 9px;border-top:2px solid var(--route);box-shadow:0 -4px 18px #152b2740}
+.sheet-title{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.screen .sheet-title button{min-width:33px;padding:4px}
+.field-group{padding:7px 2px 2px}
+.field-picker .screenrow{margin-bottom:3px}
+.layout-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;align-content:start}
+.screen .layout-option{display:grid;justify-items:center;gap:3px;padding:4px 3px}
+.screen .layout-option[aria-pressed=true]{border-color:var(--route);background:var(--active)}
+.layout-option .layout-diagram{width:25px;height:26px}
+</style>
+</head>
+<body>
+<header class="mast"><div class="mast-inner"><span class="brand"><svg viewBox="0 0 40 28" aria-hidden="true"><path d="M1 24 15 3h8L9 24z" fill="#d6f2c8"/><path d="m16 24 9-14h7l-9 14z" fill="#ff9357"/><path d="m28 24 6-9h5l-6 9z" fill="#d6f2c8"/></svg>Rider S510</span><i class="mast-sep"></i><span class="mast-sub">Дизайн интерфейса</span><span class="mast-format">240 × 320 PX</span></div></header>
+<main class="layout"><section class="intro"><div><h1>Стенд поездки</h1><p>Настройте экраны, начните поездку и проверьте передачу с Android.</p></div><span class="demo-tag"><i></i>Локальная симуляция</span></section>
+<div class="workbench"><section class="panel" aria-label="Велокомпьютер"><header class="panel-head"><span data-i="device"></span><h2>Велокомпьютер</h2><span class="spec">RIDER S510</span></header><div class="stage">
+<svg class="field-art" viewBox="0 0 800 490" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#afc2ad" stroke-width=".65"/></pattern><path id="contour" d="M-60 180Q10 120 98 146T243 103Q280 59 349 64T505 25Q550 -3 650 12T883 -49"/><path id="contour2" d="M-64 518Q42 484 91 508T229 476Q279 451 307 468T411 448Q540 381 582 410T685 386Q735 342 844 356"/></defs><rect width="800" height="490" fill="url(#grid)"/><g fill="none" stroke="currentColor" opacity=".55"><use href="#contour"/><use href="#contour" y="-11"/><use href="#contour" y="-23"/><use href="#contour" y="-39"/><use href="#contour" y="-62"/><use href="#contour" y="14"/><use href="#contour" y="32"/><use href="#contour" y="55"/><use href="#contour2"/><use href="#contour2" y="-11"/><use href="#contour2" y="-23"/><use href="#contour2" y="-39"/><use href="#contour2" y="-58"/><use href="#contour2" y="14"/><use href="#contour2" y="30"/></g></svg>
+<div class="unit"><button class="sidekey left high" data-do="back" aria-label="Назад"></button><button class="sidekey left low" data-do="lap" aria-label="Отметить круг"></button><button class="sidekey right low" data-do="page" aria-label="Сменить страницу"></button><button class="sidekey right high" data-do="start" aria-label="Старт или стоп"></button><div id="screen" class="screen" aria-label="Экран S510"></div></div></div>
+<div class="keybank" aria-label="Аппаратные кнопки"><button data-do="back" title="Слева сверху">Назад <kbd>Esc</kbd></button><button data-do="lap" title="Слева снизу">Круг <kbd>L</kbd></button><button data-do="start" title="Справа сверху">Старт/стоп <kbd>S</kbd></button><button data-do="page" title="Справа снизу">Страница <kbd>P</kbd></button></div></section>
+<section class="panel" aria-label="Android-компаньон"><header class="panel-head"><span data-i="phone"></span><h2>Стенд обмена с Android</h2><span class="spec">S-Riders</span></header><div class="phone-stage"><div class="phone"><div class="phone-status" aria-hidden="true"><span>08:42</span><span data-i="battery"></span></div><div class="app" id="app"></div><nav class="phone-nav" id="phoneNav" aria-label="Разделы компаньона"></nav></div></div><div class="phonefooter"><span><span data-i="link"></span>Демонстрация связи BLE</span><a href="../../PREVIEW.html">Открыть S-Riders ↗</a></div></section></div>
+<section class="lab" aria-label="Условия симуляции"><h2>Условия стенда</h2><label>GPS <select id="gps"><option value="search">Поиск</option><option value="ok" selected>Есть сигнал</option><option value="none">Нет сигнала</option></select></label><label>Карта <select id="basemap"><option value="yes">Установлена</option><option value="no">Отсутствует</option></select></label><label>Маршрут <select id="availability"><option value="yes">Доступен</option><option value="no">Недоступен</option></select></label><label>Сегодня <select id="today-demo"><option value="all">План и маршруты</option><option value="routes">Только маршруты</option><option value="empty">Пусто</option></select></label><label>Радар <select id="radar-link"><option value="paired">Подключён</option><option value="offline">Нет связи</option><option value="absent">Нет пары</option></select></label><button data-do="event">Поворот + интервал</button><button data-do="radar">Приближение машин</button><button data-do="recover">Сбой питания</button></section>
+<p class="host-note">На экране поездки верхняя половина открывает быстрое меню, нижняя - главную. Нажмите вверху быстрого меню, чтобы вернуться к поездке. Горизонтальные свайпы перелистывают страницы. Данные поездки, датчиков и аккаунтов смоделированы. Настройки сохраняются в этом браузере.</p></main><div class="only-sr" role="status" id="announce"></div>
+<script>
+'use strict';
+const paths={
+ device:'<rect x="5" y="2" width="14" height="20" rx="4"/><path d="M8 6h8v10H8zM10 19h4"/>',phone:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/>',battery:'<rect x="2" y="6" width="17" height="12" rx="2"/><path d="M22 10v4M5 9h10v6H5z"/>',link:'<path d="m10 13 4-4m-7 5-1 1a3 3 0 0 0 4 4l4-4m-4-6 4-4a3 3 0 0 1 4 4l-1 1"/>',gps:'<path d="m3 11 17-8-7 18-2-8z"/>',bluetooth:'<path d="m6 17 11-11-5-4v20l5-4L6 7"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.3 4.7-4.7 2.3 2.3-4.7z"/>',play:'<path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 11h18m-13 4h3"/>',settings:'<path d="M3 7h8m5 0h5M3 17h3m5 0h10"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',quick:'<path d="m13 2-9 12h7l-1 8 10-13h-7z"/>',route:'<circle cx="5" cy="17" r="2"/><circle cx="18" cy="6" r="2"/><path d="M7 17h8a3 3 0 0 0 0-6h-4a2.5 2.5 0 0 1 0-5h5"/>',map:'<path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>',work:'<path d="M2 17h4V9h4v6h4V5h4v12h4"/>',back:'<path d="m14 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',check:'<path d="m4 12 5 5L20 6"/>',turn:'<path d="M6 21v-9a5 5 0 0 1 5-5h9m-5-5 5 5-5 5"/>',sound:'<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',queue:'<path d="M7 6h14M7 12h14M7 18h14M3 6h.1M3 12h.1M3 18h.1"/>',file:'<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 16l3-3 3 2 2-3"/>',cloud:'<path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 0 5 5 0 0 1 0 10z"/>',sensors:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2m0-16-2 2M6 18l-2 2"/>',media:'<path d="M10 17V5l10-2v11M10 8l10-2"/><circle cx="7" cy="18" r="3"/><circle cx="17" cy="15" r="3"/>',power:'<path d="M12 2v10M7 5a8 8 0 1 0 10 0"/>'
+};
+Object.assign(paths,{
+ pause:'<path d="M8 5v14m8-14v14" stroke-width="3.5"/>',
+ prev:'<path d="M5 5v14"/><path d="m19 4-12 8 12 8z" fill="currentColor" stroke="none"/>',
+ next:'<path d="M19 5v14"/><path d="m5 4 12 8-12 8z" fill="currentColor" stroke="none"/>'
+});
+function icon(n){return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+(paths[n]||'')+'</svg>'}
+document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
+const $=id=>document.getElementById(id);
+const words={
+ home:['Ride','Поездка','Salida'], start:['Start Ride','Старт','Iniciar'], recordNow:['Record now','Начать запись','Empezar a grabar'], today:['Today','Сегодня','Hoy'], settings:['Settings','Настройки','Ajustes'],
+ back:['Back','Назад','Volver'], ridePages:['Ride pages','Экраны данных','Páginas de datos'], language:['Language','Язык','Idioma'],
+ sensors:['Sensors','Датчики','Sensores'], display:['Display','Дисплей','Pantalla'], phone:['Phone','Телефон','Teléfono'], maps:['Maps','Карты','Mapas'],
+ system:['System','Система','Sistema'], theme:['Theme','Тема','Tema'], light:['Light','Светлая','Claro'], dark:['Dark','Тёмная','Oscuro'],
+ brightness:['Brightness','Яркость','Brillo'], paired:['Connected','Подключён','Conectado'], offline:['Disconnected','Нет связи','Sin conexión'],
+ absent:['Unpaired','Нет пары','Sin vincular'], hrSensor:['Heart rate','Пульсометр','Pulsómetro'], powerSensor:['Power meter','Измеритель мощности','Potenciómetro'],
+ cadSensor:['Cadence','Датчик каденса','Cadencia'], radarSensor:['Rear radar','Задний радар','Radar trasero'], altitudeSensor:['Altimeter','Высотомер','Altímetro'],
+ sensorTip:['Choose a connection state','Выберите состояние датчика','Elige el estado del sensor'], pagesOn:['pages enabled','экранов вкл.','páginas activas'],
+ add:['Add page','Добавить экран','Añadir página'], enabled:['Enabled','Включён','Activada'], disabled:['Disabled','Выключен','Desactivada'],
+ layout:['Layout','Раскладка','Distribución'], field:['Field','Поле','Campo'], fields:['fields','поля','campos'], data:['Data','Данные','Datos'],
+ lap:['Lap','Круг','Vuelta'], map:['Map','Карта','Mapa'], power:['Power','Мощность','Potencia'], hr:['Heart rate','Пульс','Pulso'],
+ climb:['Climb','Подъём','Ascenso'], work:['Workout','Тренировка','Entreno'], works:['Workouts','Тренировки','Entrenos'],
+ route:['Route','Маршрут','Ruta'], routes:['Routes','Маршруты','Rutas'], up:['Move up','Выше','Subir'], down:['Move down','Ниже','Bajar'],
+ remove:['Remove page','Удалить экран','Eliminar página'], page:['Page','Экран','Página'], required:['Keep one page enabled','Оставьте один экран','Deja una página activa'],
+ manage:['Manage pages','Управление экранами','Gestionar páginas'], changeField:['Change field','Изменить поле','Cambiar campo'], close:['Close','Закрыть','Cerrar'],
+ gpsSearch:['GPS search','Поиск GPS','Busca GPS'], gpsOff:['No GPS','Нет GPS','Sin GPS'], quick:['Quick menu','Быстрое меню','Menú rápido'],
+ recording:['Recording','Запись','Grabando'], paused:['Paused','Пауза','En pausa'], resume:['Resume','Продолжить','Continuar'],
+ save:['Save ride','Сохранить','Guardar salida'], saved:['Ride saved','Сохранено','Salida guardada'], time:['Time','Время','Tiempo'],
+ elapsed:['Ride time','Время записи','Tiempo activo'], laps:['Laps marked','Кругов отмечено','Vueltas marcadas'], returnHome:['Home','На главную','Inicio'],
+ recovery:['Recover ride','Восстановление','Recuperar salida'], interrupted:['Recording interrupted','Запись прервана','Grabación interrumpida'],
+ savedPoint:['Last checkpoint','Последняя точка','Último registro'], continueRec:['Continue recording','Продолжить запись','Seguir grabando'], saveExit:['Save and exit','Сохранить и выйти','Guardar y salir'],
+ fitLocal:['FIT ready to sync to S-Riders.','FIT готов к передаче в S-Riders.','FIT listo para sincronizar con S-Riders.'],
+ media:['Phone media','Медиа телефона','Audio del teléfono'], play:['Play','Играть','Reproducir'], pause:['Pause','Пауза','Pausa'], volume:['Volume','Громкость','Volumen'],
+ prev:['Previous track','Предыдущий трек','Pista anterior'], next:['Next track','Следующий трек','Pista siguiente'],
+ track0:['Morning road','Утренняя дорога','Ruta matinal'], track1:['Pine winds','Ветер в соснах','Viento entre pinos'], track2:['After the pass','После перевала','Tras el puerto'],
+ turn:['Turn right','Направо','Gira a la derecha'], interval:['Interval','Интервал','Intervalo'], target:['Target','Цель','Objetivo'],
+ traffic:['Vehicle approaching','Машина сзади','Vehículo detrás'], radarLost:['Radar disconnected','Радар отключён','Radar desconectado'],
+ startFirst:['Start a ride first','Сначала начните запись','Inicia una salida'], pairRadar:['Connect the radar in Sensors','Подключите радар в датчиках','Conecta el radar en Sensores'],
+ noMap:['No basemap','Нет подложки','Sin mapa base'], mapOn:['Basemap installed','Карта установлена','Mapa base instalado'],
+ noFix:['No position','Нет позиции','Sin posición'], noRoute:['No route','Без маршрута','Sin ruta'], noWork:['No workout','Без тренировки','Sin entreno'],
+ noFile:['Route unavailable','Маршрут недоступен','Ruta no disponible'], mapTip:['GPX supplies a track. Install the basemap separately.','GPX содержит трек. Подложка устанавливается отдельно.','El GPX aporta el trazado. El mapa base se instala aparte.'],
+ free:['Free ride','Свободный заезд','Salida libre'], latest:['Latest route','Последний маршрут','Última ruta'], scheduled:['Scheduled today','По плану сегодня','Planificado hoy'],
+ empty:['No plan today','Сегодня нет плана','Sin plan para hoy'], emptyTip:['Start a free ride or send a route from S-Riders.','Начните заезд или отправьте маршрут из S-Riders.','Inicia una salida libre o envía una ruta desde S-Riders.'],
+ follow:['Use route','По маршруту','Usar ruta'], train:['Use workout','По плану','Usar entreno'], returnRide:['Back to ride','К поездке','Volver a la salida'],
+ ready:['Ready to ride','Готов к поездке','Listo para salir'], browse:['Local map','Обзор карты','Mapa local'], metric:['Metric units','Метрические единицы','Unidades métricas'],
+ phoneTip:['Pair the device in S-Riders settings.','Сопряжение доступно в настройках S-Riders.','Vincula el equipo en los ajustes de S-Riders.'],
+ example:['Turn + interval','Поворот + интервал','Giro + intervalo'], exampleTip:['Load a route and workout to try simultaneous cues.','Загрузите маршрут и тренировку для одновременных подсказок.','Usa una ruta y un entreno para probar avisos simultáneos.'],
+ apply:['Try example','Запустить пример','Probar ejemplo'], zone:['Zone','Зона','Zona'], profile:['Elevation profile','Профиль высот','Perfil de altitud'],
+ mapPreview:['Preview map','Предпросмотр карты','Ver mapa'],
+ distance:['Distance','Дистанция','Distancia'], speed:['Speed','Скорость','Velocidad'], cadence:['Cadence','Каденс','Cadencia'], elevation:['Elevation','Высота','Altitud'], navigation:['Navigation','Навигация','Navegación'],
+ recentRoute:['Latest import','Последний импорт','Última importación'], slots:['Data fields','Поля данных','Campos de datos'], unavailable:['Sensor required','Нужен датчик','Requiere sensor'],
+ sec:['s','с','s'], km:['km','км','km'], kmh:['km/h','км/ч','km/h'], m:['m','м','m'], bpm:['bpm','уд/м','lpm'], rpm:['rpm','об/м','rpm'], watt:['W','Вт','W'],
+ watts3:['3s power','Мощн. 3 с','Potencia 3 s'], watts10:['10s power','Мощн. 10 с','Potencia 10 s'], watts30:['30s power','Мощн. 30 с','Potencia 30 s'],
+ avgPower:['Avg power','Ср. мощность','Pot. media'], maxPower:['Max power','Макс. мощн.','Pot. máxima'], normPower:['Norm. power','Норм. мощн.','Pot. norm.'],
+ avgHr:['Avg HR','Ср. пульс','Pulso medio'], maxHr:['Max HR','Макс. пульс','Pulso máx.'], hrZone:['HR zone','Зона пульса','Zona de pulso'],
+ avgCad:['Avg cadence','Ср. каденс','Cad. media'], avgSpeed:['Avg speed','Ср. скорость','Vel. media'], maxSpeed:['Max speed','Макс. скорость','Vel. máxima'],
+ lapTime:['Lap time','Время круга','Tiempo vuelta'], lapDist:['Lap distance','Дист. круга','Dist. vuelta'], lapPower:['Lap power','Мощн. круга','Pot. vuelta'], lapSpeed:['Lap speed','Скор. круга','Vel. vuelta'],
+ ascent:['Ascent','Набор','Ascenso'], grade:['Grade','Уклон','Pendiente'], remaining:['Dist. to go','До финиша','Dist. restante'], nextTurn:['Next turn','До поворота','Próximo giro'], eta:['ETA','Прибытие','Llegada'],
+ forest:['Forest loop','Лесная петля','Vuelta al bosque'], south:['South climb','Южный подъём','Subida sur'], tempo:['Tempo 3 × 8','Темпо 3 × 8','Tempo 3 × 8'], hills:['Hills 3 × 5','Подъёмы 3 × 5','Cuestas 3 × 5'],
+ lake:['Lake loop','Озёрный круг','Vuelta al lago'], pine:['Pine forest','Сосновый бор','Pinar'], threshold:['Threshold 4 × 6','Порог 4 × 6','Umbral 4 × 6'],
+ swipe:['Change page','Сменить экран','Cambiar página'], sample:['Sample stopped ride','Пример прерванной записи','Ejemplo de salida interrumpida']
+};
+const languages={en:'English',ru:'Русский',es:'Español'};
+const basePages=[
+ {id:1,type:'data',enabled:true,count:3,slots:['speed','distance','elapsed','watts3','hr','cadence']},
+ {id:2,type:'data',preset:'lap',enabled:true,count:4,slots:['lapTime','lapDist','lapSpeed','lapPower','lap','elapsed']},
+ {id:3,type:'map',enabled:true,count:2,slots:['watts3','remaining']}
+];
+const templates={
+ data:{icon:'device',counts:[1,2,3,4,5,6],slots:basePages[0].slots},
+ map:{icon:'map',counts:[1,2],slots:basePages[2].slots},
+ power:{icon:'quick',sensor:'power',counts:[1,2,3],slots:['watts3','avgPower','cadence']},
+ hr:{icon:'sensors',sensor:'hr',counts:[1,2,3],slots:['hr','hrZone','avgHr']},
+ climb:{icon:'route',sensor:'altitude',counts:[1,2,3],slots:['grade','ascent','elevation']}
+};
+const sensorNames={power:'powerSensor',hr:'hrSensor',cadence:'cadSensor',altitude:'altitudeSensor',radar:'radarSensor'};
+const storeKey='s510-workbench-v2';
+function readStore(key){try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
+const savedPref=readStore(storeKey),legacy=readStore('s510-workbench-v1');
+const pref={dark:false,brightness:3,autoFit:false,paired:true,...legacy,...savedPref};
+pref.lang=Object.hasOwn(languages,pref.lang)?pref.lang:'en';
+pref.sensors={...Object.fromEntries(Object.keys(sensorNames).map(k=>[k,'paired'])),...savedPref.sensors};
+function migratePage(page){
+ if(page.type!=='lap')return page;
+ const defaults=basePages[1];
+ const stock=page.count===2&&page.slots.join(',')==='lapTime,lapDist,lapPower';
+ const slots=stock?[...defaults.slots]:[...page.slots,...defaults.slots.filter(id=>!page.slots.includes(id))].slice(0,6);
+ return {...page,type:'data',preset:'lap',count:stock?defaults.count:page.count,slots}
+}
+pref.pages=Array.isArray(savedPref.pages)&&savedPref.pages.length?savedPref.pages.map(migratePage):structuredClone(basePages);
+if(!savedPref.pages&&Array.isArray(legacy.fields)){
+ const migrate={'Мощность':'watts3','Пульс':'hr','Каденс':'cadence','Скорость':'speed'};
+ legacy.fields.slice(0,2).forEach((f,i)=>{if(migrate[f])pref.pages[0].slots[i+1]=migrate[f]});
+}
+function persist(){try{localStorage.setItem(storeKey,JSON.stringify(pref))}catch{}}
+function t(id){return words[id]?.[['en','ru','es'].indexOf(pref.lang)]??id}
+function pageName(page){return t(page.type==='data'&&page.preset?page.preset:page.type)}
+function dayKey(d=new Date()){return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')}
+const now=Date.now();
+const S={view:'home',history:[],ride:'idle',elapsed:0,laps:0,lapAt:0,distance:0,lapKm:0,page:0,route:'',work:'',
+ routes:[{id:'forest',received:now-86400000},{id:'south',received:now-3600000}],
+ works:[{id:'tempo',date:dayKey(),received:now-3600000},{id:'hills',date:'',received:now-86400000}],
+ gps:'ok',map:true,available:true,todayDemo:'all',step:0,radarSince:0,fastRadarTone:false,turnUntil:0,toneUntil:0,
+ phone:true,connected:pref.paired,online:true,tab:'send',detail:'',queue:[],seq:0,player:false,track:0,volume:60,toast:'',toastUntil:0,recovery:null,edit:0};
+const names={gpx:'GPX · Озёрный круг',intervals:'Intervals.icu · Порог 4 × 6',strava:'Strava · Сосновый бор',fit:'FIT · Поездка'};
+const categories={
+ distance:['distance'],speed:['speed','avgSpeed','maxSpeed'],time:['elapsed','time'],
+ lap:['lap','lapTime','lapDist','lapSpeed','lapPower'],power:['power','watts3','watts10','watts30','avgPower','maxPower','normPower'],
+ hr:['hr','avgHr','maxHr','hrZone'],cadence:['cadence','avgCad'],elevation:['elevation','ascent','grade'],navigation:['remaining','nextTurn','eta']
+};
+const fieldSensor={...Object.fromEntries(categories.power.map(k=>[k,'power'])),lapPower:'power',...Object.fromEntries(categories.hr.map(k=>[k,'hr'])),...Object.fromEntries(categories.cadence.map(k=>[k,'cadence'])),...Object.fromEntries(categories.elevation.map(k=>[k,'altitude']))};
+function btn(action,label,cls='',extra=''){return '<button data-do="'+action+'" class="'+cls+'" '+extra+'>'+label+'</button>'}
+function row(action,n,label,sub='',tail='›'){return btn(action,icon(n)+'<span class="rowtext">'+label+(sub?'<small>'+sub+'</small>':'')+'</span><span class="tail">'+tail+'</span>','screenrow')}
+function title(label){return '<div class="topline">'+btn('back',icon('back'),'back','aria-label="'+t('back')+'"')+'<h3>'+label+'</h3></div>'}
+function badge(text){return '<div class="now">'+text+'</div>'}
+function note(message){S.toast=message;S.toastUntil=Date.now()+2200;$('announce').textContent=message;const e=$('toast');if(e)e.textContent=message}
+function timestamp(t){return [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':')}
+function go(view){S.history.push(S.view);S.view=view}
+function resetView(view){S.history=[];S.view=view}
+function connected(){return pref.paired&&S.connected}
+function activeRide(){return S.ride==='recording'||S.ride==='paused'}
+function pages(){return pref.pages.filter(p=>p.enabled).concat(S.work?[{id:'work',type:'work'}]:[])}
+function currentPage(){return pages()[S.page%pages().length]}
+function phoneAlive(){return S.phone&&connected()}
+function todayItem(){
+ const newest=items=>items.reduce((a,b)=>!a||a.received<=b.received?b:a,null);
+ const work=S.todayDemo==='all'&&newest(S.works.filter(w=>w.date===dayKey()));
+ if(work)return {item:work,type:'work'};
+ const route=S.todayDemo!=='empty'&&S.available&&newest(S.routes);
+ return route?{item:route,type:'route'}:null
+}
+function status(){
+ const gps=S.gps==='ok'?'GPS':t(S.gps==='search'?'gpsSearch':'gpsOff');
+ const radarLoss=activeRide()&&pref.sensors.radar==='offline'?'<span class="radar-lost" role="img" aria-label="'+t('radarLost')+'" title="'+t('radarLost')+'">'+icon('sensors')+'×</span>':'';
+ const recording=S.ride==='recording'?'<span class="rec-dot" role="img" aria-label="'+t('recording')+'"></span>':'';
+ const content='<span class="stat">'+icon('gps')+gps+'</span><span class="stat">'+(connected()?icon('bluetooth'):'-')+'</span>'+radarLoss+recording+'<span class="time">08:42</span><span class="stat">'+icon('battery')+'84%</span>';
+ if(S.view==='quick'){
+  return btn('back','<span class="status">'+content+'</span><span class="quick-back-label">'+icon('back')+t('returnRide')+'</span>','quick-return','aria-label="'+t('returnRide')+'"')
+ }
+ return S.view==='pause'?btn('quick',content,'status','aria-label="'+t('quick')+'"'):'<div class="status">'+content+'</div>'
+}
+function mapSvg(route,label=''){return '<div class="mapbox"><svg viewBox="0 0 220 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="220" height="160" fill="'+(S.map?'#e6e9cf':'#edf1e6')+'"/>'+(S.map?'<path d="M0 0h90L68 30 34 42 0 35zm123 0h97v74l-30-7-18-30-45-7zm-5 113 42-18 60 6v59H95z" fill="#b9d3b1"/><path d="M-2 100Q43 94 79 62t71-26q36-1 75-19" fill="none" stroke="#a1cbd6" stroke-width="9"/><path d="m-5 70 52-16 53 35 36 24 90-19M31-4l25 31 12 40 19 26-20 67M154-5l-11 47-35 30-9 35 8 56" fill="none" stroke="#fbf9e9" stroke-width="7"/><path d="M-4 140q45-12 75-7t50-18q29-28 46-24l58-7" fill="none" stroke="#d4aa6d" stroke-width="4"/>':'')+(route?'<path d="m64 119 23-28 19-11 10-22 34-12 23 15-9 21-25 11-12 22-38 13z" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/><path d="m64 119 23-28 19-11 10-22 34-12 23 15-9 21-25 11-12 22-38 13z" fill="none" stroke="#287850" stroke-width="4" stroke-linejoin="round"/>':'')+(S.gps==='ok'?'<path d="m88 78 5 20-8-5-8 2z" fill="#ea752e" stroke="#263e2e" stroke-width="2"/>':'')+'</svg><span class="map-scale">200 '+t('m')+'</span>'+(label?'<span class="map-caption">'+label+'</span>':'')+'</div>'}
+function mapContent(caption=false){
+ if(!S.map&&!(S.route&&S.available))return '<div class="mapblank">'+icon('map')+'<b>'+t('noMap')+'</b></div>';
+ const label=caption?(S.route?mapInfo():S.gps!=='ok'?t('noFix'):''):'';
+ return mapSvg(S.route&&S.available,label)
+}
+function mapInfo(){return !S.available&&S.route?t('noFile'):!S.map?t('noMap'):t(S.route||'browse')}
+function number(n,digits=0){return n.toLocaleString(pref.lang,{minimumFractionDigits:digits,maximumFractionDigits:digits})}
+function valueFor(id){
+ const lapSec=S.elapsed-S.lapAt,lapKm=S.distance-S.lapKm;
+ const units={power:'watt',watts3:'watt',watts10:'watt',watts30:'watt',avgPower:'watt',maxPower:'watt',normPower:'watt',lapPower:'watt',hr:'bpm',avgHr:'bpm',maxHr:'bpm',cadence:'rpm',avgCad:'rpm',elevation:'m',ascent:'m',grade:'%',distance:'km',remaining:'km',lapDist:'km',speed:'kmh',avgSpeed:'kmh',maxSpeed:'kmh',lapSpeed:'kmh',nextTurn:'m'};
+ const values={power:221,watts3:218,watts10:215,watts30:212,avgPower:205,maxPower:337,normPower:224,lapPower:208,hr:146,avgHr:141,maxHr:157,hrZone:3,cadence:86,avgCad:82,elevation:348,ascent:74,grade:number(3.8,1),distance:number(S.distance,2),remaining:number(Math.max(0,24.6-S.distance),1),lapDist:number(lapKm,2),speed:number(28.4,1),avgSpeed:number(S.elapsed?S.distance*3600/S.elapsed:28.4,1),maxSpeed:number(32.1,1),lapSpeed:number(lapSec?lapKm*3600/lapSec:28.4,1),lap:S.laps+1,elapsed:timestamp(S.elapsed),lapTime:timestamp(lapSec),time:'08:42',eta:'09:34',nextTurn:80};
+ const noGps=S.gps!=='ok'&&['speed','avgSpeed','maxSpeed','distance','lapSpeed','lapDist',...categories.navigation].includes(id);
+ const missing=(fieldSensor[id]&&pref.sensors[fieldSensor[id]]!=='paired')||noGps||(categories.navigation.includes(id)&&!(S.route&&S.available));
+ return [missing?'-':String(values[id]),units[id]?t(units[id]):'']
+}
+function cells(page,compact=false,editing=false){
+ const n=page.count;
+ const style=page.type==='map'?' compact map-fields':compact?' compact':'';
+ return '<div class="ride-grid count-'+n+style+'">'+page.slots.slice(0,n).map((id,i)=>{
+ const [v,u]=valueFor(id);
+ const content='<small>'+t(id)+'</small><span class="cell-reading"><strong class="'+(v.length>5?'clock-value':'')+'">'+v+'</strong>'+(u?'<em>'+u+'</em>':'')+'</span>';
+ return editing?btn('edit-field-'+i,content,'ride-cell edit-cell','aria-label="'+t('field')+' '+(i+1)+': '+t(id)+'"'):'<div class="ride-cell">'+content+'</div>'
+ }).join('')+'</div>'
+}
+function profileBars(values,current){return '<div class="workbars" aria-hidden="true">'+values.map((v,i)=>'<i class="'+(i===current?'current':'')+'" style="height:'+v+'%"></i>').join('')+'</div>'}
+function templateContent(p,editing=false){
+ if(p.type==='data')return cells(p,false,editing);
+ if(p.type==='map')return mapContent(!editing)+cells(p,true,editing);
+ if(p.type==='work')return '<div class="ride-feature"><small>'+t('work')+'</small><b>'+t(S.work)+'</b>'+profileBars([23,30,86,86,30,86,86,30,86,86,22],S.step?2:0)+'<small>'+t('target')+' · '+(S.step?'210-230':'130-150')+' '+t('watt')+'</small></div>'+cells({count:2,slots:['watts3','hr']},true);
+ let feature='';
+ if(p.type==='climb')feature='<small>'+t('profile')+'</small>'+(pref.sensors.altitude==='paired'?'<svg viewBox="0 0 190 55" preserveAspectRatio="none" aria-hidden="true"><path d="m0 51 17-9 12 3 19-15 12 6 27-16 14 6 22-17 11 5 20-9 14 7 22-11v54H0z" fill="currentColor" opacity=".6"/></svg>':'<b>-</b>');
+ else{
+ const sensorOK=pref.sensors[p.type]==='paired';
+ feature='<small>'+t(p.type)+' · '+t('zone')+'</small><b>'+(sensorOK?'Z3':'-')+'</b><div class="zonebar">'+[1,2,3,4,5].map(i=>'<i class="'+(sensorOK&&i===3?'lit':'')+'"></i>').join('')+'</div>';
+ }
+ return '<div class="ride-feature">'+feature+'</div>'+cells(p,true,editing)
+}
+const demoVehicles=[{enter:0,pass:8000,fast:false},{enter:2250,pass:6500,fast:true}];
+function radarTargets(now){
+ if(!S.radarSince||pref.sensors.radar!=='paired')return [];
+ const elapsed=now-S.radarSince;
+ return demoVehicles.filter(v=>elapsed>=v.enter&&elapsed<v.pass)
+  .map(v=>({fast:v.fast,position:Math.round(4+82*(elapsed-v.enter)/(v.pass-v.enter))}))
+}
+function radarCars(targets){
+ return targets.map(v=>'<i class="car'+(v.fast?' fast':'')+'" style="bottom:'+v.position+'%"></i>').join('')
+}
+function radarLane(now){
+ const targets=radarTargets(now);
+ if(!targets.length)return '';
+ return '<div class="radar-lane'+(targets.some(v=>v.fast)?' urgent':'')+'" role="img" aria-label="'+t('traffic')+'"><span class="rider-dot"></span><span class="radar-cars">'+radarCars(targets)+'</span></div>'
+}
+function rideBody(now=Date.now()){
+ const p=currentPage(),radar=radarLane(now),turn=S.route&&S.available&&S.turnUntil>now,tone=S.work&&S.toneUntil>now;
+ const alert=!radar&&turn?'<div class="nav-alert">'+icon('turn')+t('turn')+' · 80 '+t('m')+'</div>':'';
+ const alerts=alert+(tone?'<div class="tone">'+icon('sound')+t('interval')+' '+S.step+'</div>':'');
+ return '<div class="ride-core'+(p.type==='map'?' is-map':'')+'">'+templateContent(p)+(alerts?'<div class="ride-alerts">'+alerts+'</div>':'')+'</div>'+radar
+}
+function options(list,value,disabled=()=>false){return list.map(([id,label])=>'<option value="'+id+'"'+(id===value?' selected':'')+(disabled(id)?' disabled':'')+'>'+label+'</option>').join('')}
+function selector(id,label,content){return '<label class="select-row"><span>'+label+'</span><select id="'+id+'">'+content+'</select></label>'}
+function editorPage(){return pref.pages.find(p=>p.id===S.edit)}
+function layoutDiagram(count,type){return '<div aria-hidden="true" class="layout-diagram d'+count+' '+(type==='data'?'':'with-feature')+'">'+(type==='data'?'':'<i class="feature-box"></i>')+Array.from({length:count},()=>'<i></i>').join('')+'</div>'}
+function editorSheet(p){
+ if(!S.editTool)return '';
+ const layout=S.editTool==='layout',index=Number(S.editTool);
+ const heading=layout?t('layout'):t('changeField')+' '+(index+1);
+ const titleRow='<div class="sheet-title"><b id="editor-sheet-name">'+heading+'</b>'+btn('close-editor-sheet','×','thin','aria-label="'+t('close')+'"')+'</div>';
+ if(layout){
+  const type=selector('page-type',t('page'),options(Object.keys(templates).map(id=>[id,t(id)]),p.type,id=>templates[id].sensor&&pref.sensors[templates[id].sensor]==='absent'));
+  const grids=templates[p.type].counts.map(n=>btn('grid-'+n,layoutDiagram(n,p.type)+'<small>'+n+' '+t('fields')+'</small>','layout-option','aria-pressed="'+(p.count===n)+'"')).join('');
+  return '<section class="editor-sheet" aria-labelledby="editor-sheet-name">'+titleRow+type+'<div class="layout-options">'+grids+'</div></section>'
+ }
+ const fields=Object.entries(categories).map(([category,list])=>'<p class="field-group">'+t(category)+'</p>'+list.map(id=>{
+  const available=!fieldSensor[id]||pref.sensors[fieldSensor[id]]!=='absent';
+  return btn('choose-field-'+id,'<span class="rowtext">'+t(id)+'</span><span class="tail">'+(p.slots[index]===id?'✓':available?'':'-')+'</span>','screenrow','aria-pressed="'+(p.slots[index]===id)+'" '+(available?'':'disabled title="'+t('unavailable')+'"'))
+ }).join('')).join('');
+ return '<section class="editor-sheet" aria-labelledby="editor-sheet-name">'+titleRow+'<div class="scroller field-picker">'+fields+'</div></section>'
+}
+function editView(){
+ const p=editorPage();
+ const preview=title(pageName(p))+'<div class="edit-preview">'+templateContent(p,true)+'</div>'+btn('edit-layout',t('layout')+' · '+p.count+' '+t('fields'),'thin');
+ return (S.editTool?'<div class="edit-content" inert>'+preview+'</div>':preview)+editorSheet(p)
+}
+function pageManager(managing=false){
+ const entries=pref.pages.map((p,i)=>row((managing?'manage-':'edit-')+p.id,templates[p.type].icon,(i+1)+' · '+pageName(p),p.count+' '+t('fields'),p.enabled?'●':'○')).join('');
+ return title(t(managing?'manage':'ridePages'))+'<small>'+pref.pages.filter(p=>p.enabled).length+' / '+pref.pages.length+' · '+t('pagesOn')+'</small><div class="scroller">'+entries+'</div>'+
+  (managing?'':'<div class="rowpair">'+btn('add-page','+ '+t('add'),'thin')+btn('manage-pages',t('manage'),'thin')+'</div>')
+}
+function pageControls(){
+ const p=editorPage(),index=pref.pages.indexOf(p),locked=p.enabled&&pref.pages.filter(x=>x.enabled).length===1;
+ return title(pageName(p))+btn('page-enabled',t(p.enabled?'enabled':'disabled'),'toggle-page','aria-pressed="'+p.enabled+'" '+(locked?'disabled title="'+t('required')+'"':''))+
+  '<div class="rowpair">'+btn('move-up','↑ '+t('up'),'thin',index===0?'disabled':'')+btn('move-down','↓ '+t('down'),'thin',index===pref.pages.length-1?'disabled':'')+'</div>'+
+  btn('remove-page',t('remove'),'thin remove',locked?'disabled':'')
+}
+function quickStepper(action,label,value,downDisabled,upDisabled){
+ const step=(direction,symbol,disabled)=>btn(action+'-'+direction,symbol,'quick-step','aria-label="'+t(label)+' '+symbol+'" '+(disabled?'disabled':''));
+ return '<div class="quick-stepper">'+step('down','−',downDisabled)+'<div class="quick-level"><small>'+t(label)+'</small><b>'+value+'</b></div>'+step('up','+',upDisabled)+'</div>'
+}
+function quickView(){
+ const phone=connected(),playback=S.player?'pause':'play';
+ const mediaKey=(action,glyph,isPlayback=false)=>btn('media-'+action,icon(glyph),'quick-key'+(isPlayback?' playback':''),'aria-label="'+t(glyph)+'" '+(phone?'':'disabled'));
+ const choice=(action,label,selected)=>btn(action,'<span>'+t(label)+'</span><small>'+t(selected)+'</small>','quick-choice');
+ return '<div class="quick-track">'+icon('media')+'<b>'+t(phone?'track'+S.track:'offline')+'</b></div>'+
+  '<div class="quick-media">'+mediaKey('prev','prev')+mediaKey('play',playback,true)+mediaKey('next','next')+'</div>'+
+  quickStepper('volume','volume',S.volume+'%',!phone||S.volume===0,!phone||S.volume===100)+
+  quickStepper('brightness','brightness',pref.brightness+'/3',pref.brightness===1,pref.brightness===3)+
+  '<div class="quick-choices">'+choice('routes','route',S.route||'noRoute')+choice('works','work',S.work||'noWork')+'</div>'
+}
+function screenBody(){
+ const rec=todayItem(),suggestion=rec?t(rec.item.id):t('empty'),label=t(rec?(rec.type==='work'?'scheduled':'latest'):'empty');
+ switch(S.view){
+ case 'home':{
+  const live=activeRide(), primary=icon('play')+'<strong>'+t(live?'returnRide':'start')+'</strong><small>'+t(live?S.ride:'recordNow')+'</small>';
+  const brand='<h3 class="home-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21 12 3h6L7 21zm10 0 8-13h4l-8 13z"/></svg>S-Riders</h3>';
+  return brand+'<div class="home-actions">'+btn(live?'return-ride':'start',primary,'home-tile ride-tile')+btn('today',icon('calendar')+'<strong>'+t('today')+'</strong><small>'+suggestion+'</small>','home-tile today-tile')+'</div>'+btn('settings',icon('settings')+t('settings'),'home-settings')
+ }
+ case 'today':{
+ const chosen=S.todayManual?(S.work||S.route):'',cardTitle=S.todayManual?t(S.work?'work':S.route?'route':'free'):label;
+ const cardName=S.todayManual?(chosen?t(chosen):''):rec?suggestion:'';
+ const card='<small>'+cardTitle+'</small>'+(cardName?'<b>'+cardName+'</b>':'<p>'+t('emptyTip')+'</p>');
+ const recommendation=!S.todayManual&&rec
+  ?btn('arm-today',card+'<small>'+t(rec.type==='work'?'train':'follow')+' ›</small>','today-card recommendation')
+  :'<div class="today-card">'+card+'</div>';
+ return title(t('today'))+recommendation+'<div class="scroller">'+row('works','work',t('works'),S.work?t(S.work):'')+row('routes','route',t('routes'),S.route?t(S.route):'')+row('preview','map',t('mapPreview'))+'</div>'+btn('today-start',icon('play')+' '+t('start'),'cta')
+ }
+ case 'works':case 'routes':{
+ const workout=S.view==='works',items=workout?S.works:S.routes,current=workout?S.work:S.route;
+ return title(t(S.view))+'<div class="scroller">'+[...items].sort((a,b)=>b.received-a.received).map(w=>row((workout?'workpick-':'routepick-')+w.id,workout?'work':'route',t(w.id),workout&&w.date===dayKey()?t('scheduled'):'',w.id===current?'✓':'›')).join('')+'</div>'+btn(workout?'clearwork':'clearroute',t(workout?'noWork':'noRoute'),'thin')
+ }
+ case 'preview':return title(t('map'))+'<small>'+mapInfo()+(S.gps!=='ok'?' · '+t('noFix'):'')+'</small>'+mapContent()+'<div class="footerctrl">'+btn('routes',t('routes'),'thin')+btn(activeRide()?'return-ride':'start',t(activeRide()?'returnRide':'start'),'cta thin')+'</div>';
+ case 'settings':return title(t('settings'))+'<div class="scroller">'+[['fields','device','ridePages'],['sensors','sensors','sensors'],['language','settings','language'],['display','sun','display'],['device-phone','phone','phone'],['device-maps','map','maps'],['system','settings','system']].map(([a,i,k])=>row(a,i,t(k),a==='language'?languages[pref.lang]:'')).join('')+'</div>';
+ case 'language':return title(t('language'))+Object.entries(languages).map(([k,l])=>row('lang-'+k,'settings',l,'',pref.lang===k?'✓':'')).join('');
+ case 'device-phone':return title(t('phone'))+badge(icon('bluetooth')+'Android · '+t(connected()?'paired':'offline'))+'<p class="smallcopy">'+t('phoneTip')+'</p>';
+ case 'device-maps':return title(t('maps'))+badge(icon('map')+t(S.map?'mapOn':'noMap'))+'<p class="smallcopy">'+t('mapTip')+'</p>'+btn('preview',t('mapPreview'));
+ case 'system':return title(t('system'))+badge(icon('device')+' S510 · 240 × 320')+row('language','settings',t('language'),languages[pref.lang])+'<small>'+t('metric')+'</small>';
+ case 'fields':return pageManager();
+ case 'edit':return editView();
+ case 'manage':return pageManager(true);
+ case 'page-controls':return pageControls();
+ case 'add':return title(t('add'))+'<div class="scroller">'+Object.entries(templates).map(([id,def])=>{const locked=def.sensor&&pref.sensors[def.sensor]==='absent';return btn('new-'+id,icon(def.icon)+'<span class="rowtext">'+t(id)+(locked?'<small>'+t('unavailable')+'</small>':'')+'</span><span class="tail">+</span>','screenrow',locked?'disabled':'')}).join('')+'</div>';
+ case 'sensors':return title(t('sensors'))+'<small>'+t('sensorTip')+'</small><div class="scroller">'+Object.entries(sensorNames).map(([id,n])=>selector('sensor-'+id,t(n),options(['paired','offline','absent'].map(s=>[s,t(s)]),pref.sensors[id]))).join('')+'</div>';
+ case 'display':return title(t('display'))+row('theme','sun',t('theme'),t(pref.dark?'dark':'light'),'↔')+row('bright','sun',t('brightness'),'',pref.brightness+'/3');
+ case 'quick':return quickView();
+ case 'ride':return rideBody();
+ case 'pause':return title(t('paused'))+'<div class="ride-feature"><small>'+t('elapsed')+'</small><b class="paused-clock">'+timestamp(S.elapsed)+'</b></div><small>'+t('laps')+' · '+S.laps+'</small>'+btn('start',icon('play')+' '+t('resume'),'cta')+btn('save',t('save'));
+ case 'saved':return title(t('saved'))+badge(t('time')+' · '+timestamp(S.elapsed))+badge(t('laps')+' · '+S.laps)+'<small>'+t('fitLocal')+'</small><div class="footerctrl">'+btn('home',t('returnHome'),'cta')+'</div>';
+ case 'recovery':return '<h3>'+t('recovery')+'</h3><small>'+t(S.recovery.example?'sample':'interrupted')+'</small>'+badge(t('savedPoint')+' · '+timestamp(S.recovery.elapsed))+btn('restore',t('continueRec'),'cta')+btn('recover-save',t('saveExit'));
+ case 'example':return title(t('example'))+'<p class="smallcopy">'+t('exampleTip')+'</p>'+btn('apply-example',t('apply'),'cta');
+ default:return ''
+ }
+}
+function renderUnit(){
+ const screen=$('screen'),ride=S.view==='ride';
+ screen.lang=pref.lang;screen.classList.toggle('dark',!!pref.dark);screen.style.filter='brightness('+[0,.78,.9,1][pref.brightness]+')';
+ const bodyClass={ride:'ride-page',home:'home-body',edit:'edit-body',quick:'quick-body'}[S.view]||'';
+ const zones=ride?'<div class="ride-zones">'+btn('quick','','ride-zone','aria-label="'+t('quick')+'"')+btn('home','','ride-zone','aria-label="'+t('returnHome')+'"')+'</div>':'';
+ const bodyLabel=S.view==='quick'?' role="region" aria-label="'+t('quick')+'"':'';
+ screen.innerHTML=status()+'<div class="lcd-body '+bodyClass+'"'+bodyLabel+'>'+screenBody()+'</div>'+zones+'<div role="status" class="notice" id="toast">'+(Date.now()<S.toastUntil?S.toast:'')+'</div>'
+}
+function phoneButton(a,n,label,sub){return btn(a,'<span class="tileicon">'+icon(n)+'</span><span class="copy">'+label+'<small>'+sub+'</small></span><span class="end">'+icon('right')+'</span>','sendrow')}
+function queueText(q){if(q.status==='done')return 'Готово';if(!S.phone)return 'Приложение закрыто';if(!connected())return 'Ждёт BLE';if(q.kind!=='gpx'&&q.kind!=='fit'&&!S.online)return 'Ждёт сети';if(S.ride!=='idle')return 'BUSY · прибор занят';return q.status==='active'?'Передаётся…':'В очереди'}
+function renderPhone(){
+ const tabs=[['send','device','Устройство'],['queue','queue','Очередь'],['prefs','settings','Настройки']];
+ $('phoneNav').innerHTML=tabs.map(([v,n,t])=>btn('tab-'+v,icon(n)+t+(v==='queue'&&S.queue.some(q=>q.status!=='done')?' ('+S.queue.filter(q=>q.status!=='done').length+')':''),v===S.tab?'active':'','aria-current="'+(v===S.tab?'page':'false')+'"')).join('');
+ const conn=connected();
+ let header='<div class="app-title"><h3>'+(S.detail==='gpx'?'GPX-файл':S.detail==='intervals'?'Intervals.icu':S.detail==='strava'?'Strava':S.tab==='send'?'Устройство':S.tab==='queue'?'Очередь':'Настройки')+'</h3>'+(!S.detail&&S.tab==='send'?icon('bluetooth'):'')+'</div>';
+ let body='';
+ if(!S.phone){header='<div class="app-title"><h3>S-Riders закрыт</h3></div>';body='<p class="note">Открытие приложения запускает обмен при подключённом S510.</p>'+btn('open-app','Открыть S-Riders')}
+ else if(S.detail){
+ const desc={gpx:'Пример локального файла GPX. На S510 передаётся линия маршрута.',intervals:'Пример плановой тренировки из подключённого аккаунта.',strava:'Пример маршрута из доступного списка аккаунта. Для недоступного избранного используйте GPX.'};
+ body=btn('phone-back','‹ Назад')+'<p class="note">'+desc[S.detail]+'</p><h4>'+names[S.detail].split(' · ')[1]+'</h4><p class="note">'+({gpx:'24,6 км · 380 м набора',strava:'37,2 км · 510 м набора',intervals:'4 × 6 мин · 52 мин'}[S.detail])+'</p>'+btn('enqueue-'+S.detail,'Добавить в очередь');
+ }else if(S.tab==='send'){
+ body='<div class="conn">'+icon('device')+'<div><strong>Rider S510</strong><small>'+(conn?'Подключён по BLE':pref.paired?'Ожидание устройства':'Требуется сопряжение')+'</small></div><i class="conn-dot '+(conn?'':'off')+'"></i></div>';
+ if(!conn)body+='<div class="btnline">'+btn('connect',pref.paired?'Подключить снова':'Создать пару')+'</div>';
+ body+='<h4>Отправить на S510</h4>'+phoneButton('source-gpx','file','GPX-файл','Из памяти телефона')+phoneButton('source-intervals','work','Intervals.icu','Плановые тренировки')+phoneButton('source-strava','route','Маршруты Strava','Доступные маршруты аккаунта');
+ }else if(S.tab==='queue'){
+ body='<p class="note">'+(!connected()?'Ожидание подключения S510.':S.ride!=='idle'?'Прибор занят (BUSY). Передача продолжится после сохранения поездки.':!S.online?'Офлайн · локальные GPX доступны.':'Обмен при открытом приложении и подключённом S510.')+'</p>';
+ if(!S.queue.length)body+=badge('Очередь пуста');
+ body+='<div style="max-height:235px;overflow:auto">'+[...S.queue].reverse().map(q=>'<div class="qrow"><b>'+names[q.kind]+'</b><em>'+queueText(q)+'</em></div>').join('')+'</div>';
+ }else{
+ body=btn('toggle-fit','Автоотправка в Strava <b>'+(pref.autoFit?'Вкл':'Выкл')+'</b>','toggle','aria-pressed="'+pref.autoFit+'"')+'<p class="note">Разрешение Strava в примере. Полный сценарий доступен в макете S-Riders.</p><h4>Условия подключения</h4><div class="btnline">'+btn('online',S.online?'Сеть · онлайн':'Сеть · офлайн')+btn(conn?'disconnect':'connect',conn?'Отключить S510':pref.paired?'Подключить S510':'Создать пару')+(pref.paired?btn('unpair','Забыть пару'):'')+'</div><div class="btnline">'+btn('close-app','Закрыть приложение')+'</div>';
+ }
+ $('app').innerHTML=header+body
+}
+function addItem(kind){S.queue.push({id:++S.seq,kind,status:'queued',started:0})}
+function canSend(q){return phoneAlive()&&S.ride==='idle'&&(S.online||q.kind==='gpx'||q.kind==='fit')}
+function tickQueue(){
+ let changed=false;
+ const ordered=S.queue.filter(q=>q.status!=='done');
+ for(const q of ordered){if(q.status==='active'&&!canSend(q)){q.status='queued';changed=true}}
+ let active=ordered.find(q=>q.status==='active');
+ if(active&&Date.now()-active.started>=2400){
+ active.status='done';changed=true;
+ if(active.kind!=='fit'){
+ const id={gpx:'lake',strava:'pine',intervals:'threshold'}[active.kind];
+ const items=active.kind==='intervals'?S.works:S.routes;
+ const imported=items.find(i=>i.id===id)||{id};
+ imported.received=Date.now();
+ if(active.kind==='intervals')imported.date=dayKey();
+ if(!items.includes(imported))items.push(imported)
+ }
+ active=null;
+ }
+ if(!active){const next=ordered.find(q=>q.status==='queued'&&canSend(q));if(next){next.status='active';next.started=Date.now();changed=true}}
+ return changed
+}
+function doPhone(a){
+ if(a.startsWith('tab-')){if(S.phone){S.tab=a.slice(4);S.detail=''}return true}
+ if(a.startsWith('source-')){S.detail=a.slice(7);return true}
+ if(a.startsWith('enqueue-')){addItem(a.slice(8));S.detail='';S.tab='queue';return true}
+ switch(a){case 'phone-back':S.detail='';break;case 'toggle-fit':pref.autoFit=!pref.autoFit;persist();break;case 'online':S.online=!S.online;break;case 'disconnect':S.connected=false;S.player=false;break;case 'unpair':pref.paired=false;S.connected=false;S.player=false;persist();break;case 'connect':pref.paired=true;S.connected=true;persist();break;case 'close-app':S.phone=false;S.tab='send';S.detail='';break;case 'open-app':S.phone=true;break;default:return false}return true
+}
+function preserveFocus(render){
+ const old=document.activeElement,root=old?.closest('#screen,#app,#phoneNav'),id=old?.id,action=old?.dataset.do,scroll=$('screen').querySelector('.scroller'),from=S.view;
+ const offset=scroll?.scrollTop||0;const sameView=$('screen').dataset.view===from;
+ render();$('screen').dataset.view=S.view;
+ const next=$('screen').querySelector('.scroller');if(sameView&&next)next.scrollTop=offset;
+ if(root&&!old.isConnected){
+ const same=id&&$(id)||action&&root.querySelector('[data-do="'+action+'"]');
+ const sheet=root.querySelector('.editor-sheet');
+ const fallback=sheet||root;
+ const focus=same&&!same.closest('[inert]')?same:fallback.querySelector('button:not(:disabled),select');
+ focus?.focus({preventScroll:true})
+ }
+}
+function paint(){preserveFocus(()=>{renderUnit();renderPhone()})}
+let lastTick=Date.now();
+function advanceClock(now=Date.now()){
+ const sec=Math.floor((now-lastTick)/1000);
+ if(sec){lastTick+=sec*1000;if(S.ride==='recording'){S.elapsed+=sec;if(S.gps==='ok')S.distance+=sec*28.4/3600}}
+ return sec
+}
+function startRide(){Object.assign(S,{ride:'recording',elapsed:0,laps:0,lapAt:0,distance:0,lapKm:0,page:0,step:0,radarSince:0,turnUntil:0,toneUntil:0,toast:''});lastTick=Date.now();resetView('ride')}
+function saveRide(){S.ride='idle';S.recovery=null;S.toast='';addItem('fit');S.route='';S.work='';resetView('saved')}
+function restore(save){
+ const r=S.recovery;if(!r)return;
+ Object.assign(S,{elapsed:r.elapsed,laps:r.laps,lapAt:r.lapAt,distance:r.distance,lapKm:r.lapKm,page:r.page,step:r.step,turnUntil:0,toneUntil:0,radarSince:0,work:r.work,route:r.route,recovery:null});
+ if(save)saveRide();else{S.ride='recording';lastTick=Date.now();resetView('ride')}
+}
+function pressStart(){
+ if(S.ride==='recording'){advanceClock();S.ride='paused';resetView('pause')}
+ else if(S.ride==='paused'){lastTick=Date.now();S.ride='recording';resetView('ride')}
+ else if(['home','today','preview'].includes(S.view))startRide()
+}
+function back(){
+ if(S.view==='recovery')return;
+ if(S.view==='edit'&&S.editTool){S.editTool=null;return}
+ if(S.history.length)S.view=S.history.pop();else if(activeRide())resetView(S.ride==='paused'?'pause':'ride');else resetView('home')
+}
+let audioContext;
+function beep(frequencies){
+ try{
+ const ctx=audioContext??=new (window.AudioContext||window.webkitAudioContext)();
+ if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+ frequencies.forEach((hz,i)=>{
+  const osc=ctx.createOscillator(),vol=ctx.createGain(),at=ctx.currentTime+.17*i;
+  osc.frequency.value=hz;vol.gain.value=.04;osc.connect(vol);vol.connect(ctx.destination);
+  osc.start(at);osc.stop(at+.11);osc.onended=()=>{osc.disconnect();vol.disconnect()}
+ })
+ }catch{}
+}
+function signal(){S.step=S.step%(S.work==='threshold'?4:3)+1;S.turnUntil=Date.now()+10000;S.toneUntil=Date.now()+6500;S.toast='';resetView('ride');beep([880])}
+function selectPlan(kind,id){
+ if(kind==='route'&&id&&!S.available){note(t('noFile'));return}
+ if(kind==='work'&&S.work!==id){S.step=0;S.toneUntil=0}
+ if(kind==='route'&&S.route!==id)S.turnUntil=0;
+ S[kind]=id;S.page%=pages().length;
+ if(activeRide()){back();return}
+ S.todayManual=true;
+ if(kind==='route'&&id)go('preview');else back()
+}
+function changePage(delta){S.page=(S.page+pages().length+delta)%pages().length;resetView('ride')}
+function handle(a){
+ const before=connected();
+ if(doPhone(a)){tickQueue();if(before!==connected())paint();else preserveFocus(renderPhone);return}
+ if(a.startsWith('workpick-'))selectPlan('work',a.slice(9));
+ else if(a.startsWith('routepick-'))selectPlan('route',a.slice(10));
+ else if(a.startsWith('lang-')){pref.lang=a.slice(5);persist()}
+ else if(a.startsWith('edit-field-'))S.editTool=a.slice(11);
+ else if(a.startsWith('choose-field-')){
+  editorPage().slots[Number(S.editTool)]=a.slice(13);S.editTool=null;persist()
+ }
+ else if(a.startsWith('grid-')){
+  editorPage().count=Number(a.slice(5));S.editTool=null;persist()
+ }
+ else if(a==='edit-layout')S.editTool='layout';
+ else if(a.startsWith('edit-')){S.edit=Number(a.slice(5));S.editTool=null;go('edit')}
+ else if(/^manage-\d+$/.test(a)){S.edit=Number(a.slice(7));go('page-controls')}
+ else if(a.startsWith('new-')){
+ const type=a.slice(4),def=templates[type];if(def.sensor&&pref.sensors[def.sensor]==='absent')return;
+ const id=Math.max(...pref.pages.map(p=>p.id))+1;pref.pages.push({id,type,count:type==='data'?3:2,slots:[...def.slots],enabled:true});
+ S.edit=id;S.editTool=null;S.view='edit';persist()
+ }else switch(a){
+ case 'start':case 'today-start':pressStart();break;
+ case 'back':back();break;
+ case 'page':if(S.ride==='recording')changePage(1);else if(S.ride==='idle')note(t('startFirst'));break;
+ case 'lap':if(S.ride==='recording'){advanceClock();S.laps++;S.lapAt=S.elapsed;S.lapKm=S.distance;note(t('lap')+' '+S.laps+' ✓')}else if(S.ride==='idle')note(t('startFirst'));break;
+ case 'home':resetView('home');break;
+ case 'return-ride':resetView(S.ride==='paused'?'pause':'ride');break;
+ case 'radar':if(S.ride!=='recording')note(t('startFirst'));else if(pref.sensors.radar!=='paired')note(t('pairRadar'));else{S.radarSince=Date.now();S.fastRadarTone=false;resetView('ride');beep([700,1100])}break;
+ case 'today':S.todayManual=false;go(a);break;
+ case 'arm-today':{const rec=todayItem();if(rec){S[rec.type]=rec.item.id;S.todayManual=true}break}
+ case 'quick':if(activeRide()){if(S.view==='quick')back();else go(a)}break;
+ case 'add-page':go('add');break;
+ case 'manage-pages':go('manage');break;
+ case 'close-editor-sheet':S.editTool=null;break;
+ case 'page-enabled':{const p=editorPage();if(!p.enabled||pref.pages.filter(x=>x.enabled).length>1){p.enabled=!p.enabled;persist()}break}
+ case 'move-up':case 'move-down':{
+ const idx=pref.pages.indexOf(editorPage()),to=idx+(a==='move-up'?-1:1);if(to>=0&&to<pref.pages.length){[pref.pages[to],pref.pages[idx]]=[pref.pages[idx],pref.pages[to]];persist()}break
+ }
+ case 'remove-page':{const p=editorPage();if(!p.enabled||pref.pages.filter(x=>x.enabled).length>1){pref.pages=pref.pages.filter(x=>x.id!==p.id);back();persist()}break}
+ case 'device-phone':case 'device-maps':case 'system':case 'settings':case 'fields':case 'sensors':case 'display':case 'routes':case 'works':case 'preview':case 'language':go(a);break;
+ case 'save':if(S.ride==='paused')saveRide();break;
+ case 'theme':pref.dark=!pref.dark;persist();break;
+ case 'bright':pref.brightness=pref.brightness%3+1;persist();break;
+ case 'brightness-down':case 'brightness-up':
+  pref.brightness=Math.max(1,Math.min(3,pref.brightness+(a==='brightness-up'?1:-1)));persist();break;
+ case 'volume-down':S.volume=Math.max(0,S.volume-10);break;case 'volume-up':S.volume=Math.min(100,S.volume+10);break;
+ case 'media-prev':S.track=(S.track+2)%3;break;case 'media-next':S.track=(S.track+1)%3;break;case 'media-play':S.player=!S.player;break;
+ case 'clearwork':selectPlan('work','');break;case 'clearroute':selectPlan('route','');break;
+ case 'event':if(S.view==='recovery')break;if(S.ride==='recording'&&S.route&&S.available&&S.work)signal();else go('example');break;
+ case 'apply-example':S.route=S.routes[0].id;S.work=S.works[0].id;S.available=true;$('availability').value='yes';if(S.ride==='idle')startRide();else if(S.ride==='paused')pressStart();signal();break;
+ case 'recover':if(S.recovery)break;{advanceClock();const example=!activeRide();S.recovery={example,elapsed:example?754:S.elapsed,laps:example?1:S.laps,lapAt:example?300:S.lapAt,distance:example?5.91:S.distance,lapKm:example?2.3:S.lapKm,page:example?0:S.page,step:example?0:S.step,route:S.route,work:S.work};S.ride='recovery';S.toast='';resetView('recovery')}break;
+ case 'restore':restore(false);break;case 'recover-save':restore(true);break;
+ }
+ tickQueue();paint()
+}
+function setSensor(id,value){
+ pref.sensors[id]=value;persist();
+ if(id==='radar'){S.radarSince=0;if(value!=='paired'&&activeRide())note(t('radarLost'))}
+ if(id==='radar')$('radar-link').value=value
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-do]');
+ if(b&&!b.disabled&&(!b.classList.contains('ride-zone')||e.detail===0))handle(b.dataset.do)
+});
+document.addEventListener('change',e=>{
+ const {id,value}=e.target,p=editorPage();
+ if(id==='page-type'){
+ const old=p.type;
+ p.layouts||={};p.layouts[old]={count:p.count,slots:[...p.slots]};
+ const remembered=p.layouts[value];p.type=value;p.count=remembered?.count??(value==='data'?3:2);p.slots=[...(remembered?.slots||templates[value].slots)];persist()
+ }else if(id.startsWith('sensor-'))setSensor(id.slice(7),value);
+ else if(id==='radar-link')setSensor('radar',value);
+ else if(id==='gps'){advanceClock();S.gps=value}
+ else if(id==='basemap')S.map=value==='yes';
+ else if(id==='availability')S.available=value==='yes';
+ else if(id==='today-demo'){S.todayDemo=value;S.todayManual=false}
+ else return;
+ paint()
+});
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.matches('input,textarea,select')||e.target.isContentEditable)return;const action={Escape:'back',s:'start',p:'page',l:'lap','ы':'start','з':'page','д':'lap'}[e.key.length===1?e.key.toLowerCase():e.key];if(action){e.preventDefault();handle(action)}});
+let touch=null;
+$('screen').addEventListener('pointerdown',e=>{
+ const zone=e.target.closest('.ride-zone');
+ if(S.view!=='ride'||!zone||e.button!==0||!e.isPrimary)return;
+ touch={x:e.clientX,y:e.clientY,id:e.pointerId,action:zone.dataset.do};
+ zone.setPointerCapture(e.pointerId)
+});
+$('screen').addEventListener('pointercancel',e=>{if(touch?.id===e.pointerId)touch=null});
+$('screen').addEventListener('lostpointercapture',e=>{if(touch?.id===e.pointerId)touch=null});
+$('screen').addEventListener('pointerup',e=>{
+ if(touch?.id!==e.pointerId)return;
+ const {x,y,action}=touch;
+ touch=null;
+ if(S.view!=='ride')return;
+ const dx=e.clientX-x,dy=e.clientY-y;
+ if(Math.abs(dx)>=35&&Math.abs(dx)>Math.abs(dy)){
+  changePage(dx<0?1:-1);paint()
+ }else if(Math.hypot(dx,dy)<=14)handle(action)
+});
+let lastRideState='';
+setInterval(()=>{
+ const now=Date.now(),sec=advanceClock(now),queueChanged=tickQueue();
+ if(S.toast&&now>=S.toastUntil){S.toast='';const el=$('toast');if(el)el.textContent=''}
+ const targets=radarTargets(now),fast=targets.some(v=>v.fast);
+ if(fast&&!S.fastRadarTone&&S.ride==='recording'){S.fastRadarTone=true;beep([950,1300,1300])}
+ const rideState=[S.turnUntil>now,S.toneUntil>now,targets.length>0].join();
+ if(S.view==='ride'&&!touch){
+ const body=$('screen').querySelector('.ride-page');
+ if(body&&(sec||rideState!==lastRideState))body.innerHTML=rideBody(now);
+ else if(body&&targets.length){
+  const lane=body.querySelector('.radar-lane');
+  if(lane){
+   lane.classList.toggle('urgent',fast);
+   lane.querySelector('.radar-cars').innerHTML=radarCars(targets)
+  }
+ }
+ }
+ if(queueChanged){preserveFocus(renderPhone);if(['home','today','routes','works'].includes(S.view))preserveFocus(renderUnit)}
+ lastRideState=rideState;
+},250);
+$('radar-link').value=pref.sensors.radar;
+paint();
+</script></body></html>
