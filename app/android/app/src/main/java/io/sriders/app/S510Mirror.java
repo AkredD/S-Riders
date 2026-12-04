@@ -44,6 +44,7 @@ final class S510Mirror {
         void update(Folder folder, int completed, int total);
         default void catalogue(Folder folder, int received) {}
         default void download(Folder folder, int file, int files, int bytes, int totalBytes) {}
+        default void upload(Folder folder, int file, int files, int bytes, int totalBytes) {}
     }
 
     private static final Progress NO_PROGRESS = (folder, completed, total) -> {};
@@ -80,6 +81,9 @@ final class S510Mirror {
         boolean delete(Item item, String sha, S510DeviceLink.Decision decision) throws IOException;
         String digest(Entry entry) throws IOException;
         boolean send(Entry entry, LocalDate day) throws IOException;
+        default boolean send(Entry entry, LocalDate day, S510DeviceLink.TransferProgress progress) throws IOException {
+            return send(entry, day);
+        }
         boolean connected();
     }
 
@@ -141,7 +145,12 @@ final class S510Mirror {
                 return link.deleteMirror(item.wire, sha, decision);
             }
             public String digest(Entry entry) throws IOException { return link.mirrorDigest(entry); }
-            public boolean send(Entry entry, LocalDate day) throws IOException { return link.send(entry, day); }
+            public boolean send(Entry entry, LocalDate day) throws IOException {
+                return send(entry, day, (bytes, total) -> {});
+            }
+            public boolean send(Entry entry, LocalDate day, S510DeviceLink.TransferProgress progress) throws IOException {
+                return link.send(entry, day, progress);
+            }
             public boolean connected() { return link.isConnected(); }
         };
         return new Pass(new LocalLibrary(context), unit, journal, LocalDate.now(), progress).run();
@@ -203,7 +212,10 @@ final class S510Mirror {
                 progress.update(folder, 0, outgoing.size());
                 int done = 0;
                 for (Entry entry : outgoing) {
-                    if (sendDesired(entry)) onDevice.add(entry.id);
+                    int file = done + 1;
+                    if (sendDesired(entry, (bytes, total) -> progress.upload(folder, file, outgoing.size(), bytes, total))) {
+                        onDevice.add(entry.id);
+                    }
                     progress.update(folder, ++done, outgoing.size());
                 }
             }
@@ -211,8 +223,8 @@ final class S510Mirror {
             return new Result(sent, imported, deleted, failed.size(), onDevice, storageFull, imported > 0 || metadataChanged);
         }
 
-        boolean sendDesired(Entry entry) throws IOException {
-            if (entry.kind != Kind.WORKOUT) return sendIfMissing(entry, null);
+        boolean sendDesired(Entry entry, S510DeviceLink.TransferProgress progress) throws IOException {
+            if (entry.kind != Kind.WORKOUT) return sendIfMissing(entry, null, progress);
             Set<LocalDate> days = dates.get(entry.id);
             if (days == null || days.isEmpty()) {
                 // An Intervals event removed from the calendar should not be rescheduled for today.
@@ -221,7 +233,7 @@ final class S510Mirror {
             }
             boolean complete = true;
             for (LocalDate day : days) {
-                if (!sendIfMissing(entry, day)) complete = false;
+                if (!sendIfMissing(entry, day, progress)) complete = false;
             }
             return complete;
         }
@@ -442,7 +454,7 @@ final class S510Mirror {
             journal.put(row, sha + "/" + id + "/" + today);
         }
 
-        boolean sendIfMissing(Entry entry, LocalDate day) throws IOException {
+        boolean sendIfMissing(Entry entry, LocalDate day, S510DeviceLink.TransferProgress progress) throws IOException {
             LocalLibrary.checkInterrupted();
             if (failed.contains(entry.id)) return false;
             try {
@@ -454,7 +466,7 @@ final class S510Mirror {
                     return false;
                 }
                 if (!S510DeviceLink.supports(library.find(entry.id))) return false;
-                boolean copied = unit.send(entry, day);
+                boolean copied = unit.send(entry, day, progress);
                 // A pre-existing exact copy (or an unacknowledged write) does not establish
                 // ownership. Only a verified new write authorizes calendar withdrawal.
                 if (copied && entry.kind == Kind.WORKOUT) journal.put(outKey(entry.kind, sha, day), entry.id);

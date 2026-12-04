@@ -259,7 +259,14 @@ public final class S510WriteProtocolTest {
                 throw new AssertionError("unexpected poll");
             }
         };
-        new FilesClient(transport).writeCourse("COURSE", fit);
+        java.util.ArrayList<Integer> progress = new java.util.ArrayList<>();
+        new FilesClient(transport).writeCourse("COURSE", fit, offset -> {
+            require(offset == received.size(), "reported progress follows successful Control writes");
+            progress.add(offset);
+        });
+        require(progress.size() == chunks[0] + 1 && progress.get(0) == 0
+                        && progress.get(progress.size() - 1) == fit.length,
+                "write progress covers the initial and final bytes");
         require(Arrays.equals(fit, received.toByteArray()), "verified FIT write stays byte-exact");
         return chunks[0];
     }

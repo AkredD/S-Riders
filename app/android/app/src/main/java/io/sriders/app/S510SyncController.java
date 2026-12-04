@@ -267,10 +267,18 @@ final class S510SyncController {
                     }
 
                     @Override public void download(S510DeviceLink.Folder folder, int file, int files, int bytes, int totalBytes) {
+                        transfer(R.string.s510_sync_download, folder, file, files, bytes, totalBytes);
+                    }
+
+                    @Override public void upload(S510DeviceLink.Folder folder, int file, int files, int bytes, int totalBytes) {
+                        transfer(R.string.s510_sync_upload, folder, file, files, bytes, totalBytes);
+                    }
+
+                    private void transfer(int message, S510DeviceLink.Folder folder, int file, int files, int bytes, int totalBytes) {
                         if (bytes == 0 || bytes == totalBytes || SystemClock.elapsedRealtime() - lastUpdate >= 250) {
                             int totalKiB = (totalBytes + 1023) / 1024;
                             int readKiB = bytes == totalBytes ? totalKiB : bytes / 1024;
-                            publish(R.string.s510_sync_download, folder, file, files, readKiB, totalKiB);
+                            publish(message, folder, file, files, readKiB, totalKiB);
                         }
                     }
 

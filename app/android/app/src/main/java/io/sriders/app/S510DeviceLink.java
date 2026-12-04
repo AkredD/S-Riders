@@ -128,6 +128,11 @@ final class S510DeviceLink implements AutoCloseable {
         boolean allowed() throws IOException;
     }
 
+    @FunctionalInterface
+    interface TransferProgress {
+        void update(int bytes, int total);
+    }
+
     static final class LinkException extends IOException {
         private static final long serialVersionUID = 1L;
         private final Reason reason;
@@ -304,7 +309,7 @@ final class S510DeviceLink implements AutoCloseable {
     }
 
     /** A checked copy on the bike computer is left alone. All new writes must pass read-back. */
-    boolean send(LocalLibrary.Entry entry, LocalDate day) throws IOException {
+    boolean send(LocalLibrary.Entry entry, LocalDate day, TransferProgress progress) throws IOException {
         lockOperations();
         try {
             Session session = connectedSession();
@@ -315,7 +320,8 @@ final class S510DeviceLink implements AutoCloseable {
             if (source == null) throw failure(Reason.FILE_UNSUPPORTED, "The selected file is no longer available.");
             boolean workout = current.kind == LocalLibrary.Kind.WORKOUT;
             byte[] fit = outgoingFile(current, source, workout);
-            boolean saved = workout ? sendWorkout(session, day, fit) : sendCourse(session, current, fit);
+            IntConsumer sent = bytes -> progress.update(bytes, fit.length);
+            boolean saved = workout ? sendWorkout(session, day, fit, sent) : sendCourse(session, current, fit, sent);
             requireSame(session);
             return saved;
         } finally {
@@ -419,7 +425,8 @@ final class S510DeviceLink implements AutoCloseable {
         return text.toString();
     }
 
-    private static boolean sendCourse(Session session, LocalLibrary.Entry course, byte[] fit) throws IOException {
+    private static boolean sendCourse(Session session, LocalLibrary.Entry course, byte[] fit, IntConsumer sent)
+            throws IOException {
         FilesClient client = session.files;
         List<FilesProtocol.Entry> verified = session.hashCatalogues.get(Folder.ROUTES);
         List<FilesProtocol.Entry> existing = verified == null ? client.list(FilesProtocol.Folder.COURSES) : verified;
@@ -439,7 +446,7 @@ final class S510DeviceLink implements AutoCloseable {
                 }
             }
             if (!occupied) {
-                FilesProtocol.Entry newEntry = client.writeCourse(name, fit);
+                FilesProtocol.Entry newEntry = client.writeCourse(name, fit, sent);
                 if (verified != null) verified.add(newEntry.withSha256(hash));
                 return true;
             }
@@ -447,7 +454,8 @@ final class S510DeviceLink implements AutoCloseable {
         throw failure(Reason.NAME_COLLISION, "No unique S510 route name was available.");
     }
 
-    private static boolean sendWorkout(Session session, LocalDate day, byte[] fit) throws IOException {
+    private static boolean sendWorkout(Session session, LocalDate day, byte[] fit, IntConsumer sent)
+            throws IOException {
         if (day == null || day.getYear() < 1 || day.getYear() > 9999) {
             throw failure(Reason.FILE_UNSUPPORTED, "Choose a valid date for the S510 workout.");
         }
@@ -461,7 +469,7 @@ final class S510DeviceLink implements AutoCloseable {
             if (entry.key.startsWith(date) && entry.sizeBytes == fit.length
                     && (hash != null || entry.check == check) && matchesContent(client, entry, fit, hash)) return false;
         }
-        FilesProtocol.Entry newEntry = client.writeWorkout(day, fit);
+        FilesProtocol.Entry newEntry = client.writeWorkout(day, fit, sent);
         if (verified != null) verified.add(newEntry.withSha256(hash));
         return true;
     }

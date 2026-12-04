@@ -101,7 +101,7 @@ public final class S510Activity extends Activity {
             Object[] arguments = notice.arguments();
             if (notice.text() == R.string.s510_sync_progress || notice.text() == R.string.s510_sync_catalogue
                     || notice.text() == R.string.s510_sync_catalogue_progress
-                    || notice.text() == R.string.s510_sync_download) {
+                    || notice.text() == R.string.s510_sync_download || notice.text() == R.string.s510_sync_upload) {
                 arguments = arguments.clone();
                 arguments[0] = getText((Integer) arguments[0]);
             }

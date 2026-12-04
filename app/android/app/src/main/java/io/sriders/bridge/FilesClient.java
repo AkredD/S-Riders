@@ -192,21 +192,29 @@ public final class FilesClient {
     }
 
     /** Sends one FIT Course with its exact name, then verifies the saved bytes through the file service. */
-    public synchronized Entry writeCourse(String name, byte[] fit) throws IOException {
+    public Entry writeCourse(String name, byte[] fit) throws IOException {
+        return writeCourse(name, fit, ignored -> {});
+    }
+
+    public synchronized Entry writeCourse(String name, byte[] fit, IntConsumer progressed) throws IOException {
         FilesProtocol.validateCourseName(name);
         byte[] source = writeSource(fit, Folder.COURSES);
         int seq = nextSequence();
-        write(FilesProtocol.beginCourse(seq, name, source.length, crc32(source)), source);
+        write(FilesProtocol.beginCourse(seq, name, source.length, crc32(source)), source, progressed);
         return verifyWrite(Folder.COURSES, name + ".fit", "", source);
     }
 
     /** Sends one FIT Workout to the chosen date, then verifies the saved bytes through the file service. */
-    public synchronized Entry writeWorkout(LocalDate day, byte[] fit) throws IOException {
+    public Entry writeWorkout(LocalDate day, byte[] fit) throws IOException {
+        return writeWorkout(day, fit, ignored -> {});
+    }
+
+    public synchronized Entry writeWorkout(LocalDate day, byte[] fit, IntConsumer progressed) throws IOException {
         String date = FilesProtocol.workoutDay(day);
         byte[] source = writeSource(fit, Folder.WORKOUTS);
         long crc = crc32(source);
         int seq = nextSequence();
-        write(FilesProtocol.beginWorkout(seq, date, source.length, crc), source);
+        write(FilesProtocol.beginWorkout(seq, date, source.length, crc), source, progressed);
         return verifyWrite(Folder.WORKOUTS, String.format(Locale.ROOT, "%08X.fit", crc), date, source);
     }
 
@@ -224,7 +232,8 @@ public final class FilesClient {
         requireCount(end, 1);
     }
 
-    private void write(byte[] begin, byte[] source) throws IOException {
+    private void write(byte[] begin, byte[] source, IntConsumer progressed) throws IOException {
+        Objects.requireNonNull(progressed, "progressed");
         int chunkCapacity = Math.min(transport.controlFrameLimit(), FilesProtocol.MAX_DATA_FRAME)
                 - FilesProtocol.WRITE_DATA_HEADER;
         if (chunkCapacity < 1) {
@@ -233,6 +242,7 @@ public final class FilesClient {
         FilesProtocol.End response = await(begin, silenceMillis, -1, 0, FilesClient::rejectData);
         requireCount(response, 0);
         requireOk(response);
+        progressed.accept(0);
         int dataSequence = nextSequence();
         for (int offset = 0; offset < source.length; ) {
             checkInterrupted();
@@ -244,6 +254,7 @@ public final class FilesClient {
                 }
             }
             offset += length;
+            progressed.accept(offset);
         }
         FilesProtocol.End end = await(FilesProtocol.writeEnd(nextSequence()), WRITE_END_SILENCE_MS,
                 dataSequence, source.length, FilesClient::rejectData);

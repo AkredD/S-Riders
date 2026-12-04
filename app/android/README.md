@@ -31,7 +31,7 @@ Open **Phone → Pair** on the bike computer. In S-Riders, open **Today → Sync
 
 S-Riders reconnects to the saved S510 when the app opens. Sync starts after connection and after changes to the library, including Strava imports, Intervals.icu calendar imports, and archives or deletions. The phone sends active GPX and FIT courses and FIT workouts. Timed ZWO, ERG and MRC workouts are converted to FIT within the S510's step limits. The phone imports verified files from the S510, including saved rides. Archiving or deleting a synced course or workout also removes its active copy from the S510. Restoring an archived file makes it available again on both devices.
 
-Firmware with SHA-256 catalogues lets the phone match routes and dated workouts in either direction before transferring their files. New and changed files are read and validated, and deletions still require a fresh read of the exact target. Older S-Riders firmware uses the original catalogue and file verification. The sync page shows confirmed bytes during a download.
+Firmware with SHA-256 catalogues lets the phone match routes and dated workouts in either direction before transferring their files. New and changed files are read and validated, and deletions still require a fresh read of the exact target. Older S-Riders firmware uses the original catalogue and file verification. The sync page shows bytes as each file is sent or read.
 
 Keep S-Riders open for automatic retries after a disconnect or while the S510 is busy recording or saving. The Routes and Workouts lists show which entries were verified on the bike computer. If the S510 reports full storage, Today offers a shortcut to route cleanup. Sending and removing files requires compatible S-Riders firmware with storage writes enabled.
 

@@ -33,6 +33,7 @@
     <string name="s510_sync_catalogue">%1$s · Revisando el catálogo del S510…</string>
     <string name="s510_sync_catalogue_progress">%1$s · %2$d huellas de archivos recibidas</string>
     <string name="s510_sync_download">%1$s · Leyendo archivo %2$d de %3$d (%4$d/%5$d KiB)</string>
+    <string name="s510_sync_upload">%1$s · Enviando archivo %2$d de %3$d (%4$d/%5$d KiB)</string>
     <string name="s510_on_device">En el S510</string>
     <string name="s510_not_synced">Sin sincronizar con el S510</string>
     <string name="s510_pending_sync">Pendiente de sincronizar con el S510</string>
