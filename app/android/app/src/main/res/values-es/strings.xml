@@ -81,8 +81,6 @@
     <string name="storage_count">Archivos importados</string>
     <string name="storage_archived">Archivos archivados</string>
     <string name="devices">Dispositivos</string>
-    <string name="device_status">No hay ningún S510 compatible conectado</string>
-    <string name="devices_body">La sincronización con el S510 no está disponible en esta versión. Puedes usar tu biblioteca y el plan de la salida en este teléfono.</string>
     <string name="integrations">Integraciones</string>
     <string name="strava">Strava</string>
     <string name="strava_body">Conecta tu cuenta para tener tus rutas de Strava disponibles en S-Riders.</string>

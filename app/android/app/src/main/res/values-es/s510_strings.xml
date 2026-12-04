@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s510_title">Rider S510</string>
+    <string name="s510_sync">Sincronizar con el S510</string>
+    <string name="s510_disconnected">Conecta tu ciclocomputador</string>
+    <string name="s510_pair_hint">Abre Phone → Pair en el S510 e inicia la búsqueda aquí. La transferencia requiere un firmware S-Riders compatible.</string>
+    <string name="s510_scan">Buscar S510</string>
+    <string name="s510_scanning">Buscando dispositivos S510 cercanos…</string>
+    <string name="s510_nearby">Ciclocomputadores</string>
+    <string name="s510_no_device">No se encontró ningún S510. Abre su pantalla de emparejamiento y vuelve a buscar.</string>
+    <string name="s510_paired">Emparejado · toca para conectar</string>
+    <string name="s510_pair">Toca para emparejar</string>
+    <string name="s510_connecting">Conectando con el S510…</string>
+    <string name="s510_connected">Conectado por Bluetooth</string>
+    <string name="s510_disconnect">Desconectar</string>
+    <string name="s510_no_bluetooth">Este teléfono no admite Bluetooth LE.</string>
+    <string name="s510_bluetooth_off">Activa el Bluetooth para conectar el S510.</string>
+    <string name="s510_permission">Permite el acceso a dispositivos cercanos en los ajustes de Android para usar Bluetooth. Android 11 y versiones anteriores usan el permiso de ubicación para buscar.</string>
+    <string name="s510_connection_lost">Se perdió la conexión Bluetooth. S-Riders se volverá a conectar.</string>
+    <string name="s510_connect_error">No se pudo conectar al servicio de archivos del S510. Comprueba el emparejamiento y el firmware compatible.</string>
+    <string name="s510_retry">No se pudo completar la operación. S-Riders volverá a intentarlo.</string>
+    <string name="s510_busy">La sincronización se reanudará cuando el S510 termine de grabar o guardar.</string>
+    <string name="s510_read_only">El firmware del S510 está en modo de solo lectura.</string>
+    <string name="s510_full">No hay espacio para más archivos en el S510</string>
+    <string name="s510_stale">La biblioteca del S510 ha cambiado. S-Riders la actualizará.</string>
+    <string name="s510_unsupported">Este archivo no se puede transferir en un formato compatible con el S510.</string>
+    <string name="s510_conflict">El S510 ya tiene otro archivo con ese nombre.</string>
+    <string name="s510_waiting_device">Esperando al Rider S510</string>
+    <string name="s510_auto_hint">Las rutas, los entrenos y las salidas se sincronizan automáticamente mientras S-Riders está abierto.</string>
+    <string name="s510_auto_syncing">Sincronizando la biblioteca…</string>
+    <string name="s510_sync_result">Enviados %1$d · Importados %2$d · Eliminados %3$d · Pendientes %4$d</string>
+    <string name="s510_sync_progress">%1$s · %2$d de %3$d revisados</string>
+    <string name="s510_on_device">En el S510</string>
+    <string name="s510_not_synced">Sin sincronizar con el S510</string>
+    <string name="s510_pending_sync">Pendiente de sincronizar con el S510</string>
+</resources>

@@ -66,10 +66,16 @@ final class FileImport {
         double maxLongitude = Double.NaN;
         int workoutStepCount;
         final List<WorkoutStep> workoutSteps = new ArrayList<>();
+        private final int workoutStepLimit;
 
         Parsed(Kind kind, Format format) {
+            this(kind, format, LocalLibrary.MAX_WORKOUT_PREVIEW);
+        }
+
+        private Parsed(Kind kind, Format format, int workoutStepLimit) {
             this.kind = kind;
             this.format = format;
+            this.workoutStepLimit = workoutStepLimit;
         }
 
         void setTrack(Track track) {
@@ -88,7 +94,7 @@ final class FileImport {
 
         void addWorkoutStep(WorkoutStepType type, long seconds, double low, double high, boolean percent, int repeat) {
             workoutStepCount++;
-            if (workoutSteps.size() < LocalLibrary.MAX_WORKOUT_PREVIEW) {
+            if (workoutSteps.size() < workoutStepLimit) {
                 workoutSteps.add(new WorkoutStep(type, seconds, Math.min(low, high), Math.max(low, high), percent, repeat));
             }
         }
@@ -104,6 +110,15 @@ final class FileImport {
     }
 
     private static Parsed parse(Path path, long size, String name, WorkoutProfile.Builder profile) throws IOException {
+        return parse(path, size, name, profile, LocalLibrary.MAX_WORKOUT_PREVIEW);
+    }
+
+    static Parsed workoutForDevice(Path path, long size, String name, int stepLimit) throws IOException {
+        return parse(path, size, name, null, stepLimit);
+    }
+
+    private static Parsed parse(Path path, long size, String name, WorkoutProfile.Builder profile, int workoutStepLimit)
+            throws IOException {
         byte[] prefix = new byte[12];
         int length = 0;
         try (InputStream input = open(path)) {
@@ -125,10 +140,10 @@ final class FileImport {
         Charset charset = utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8;
         int first = utf16Xml ? '<' : firstCharacter(path, charset);
         if (first == '<') {
-            return xml(path, size, profile);
+            return xml(path, size, profile, LocalLibrary.MAX_PREVIEW_POINTS, workoutStepLimit);
         }
         if (first == '[' || first == '#' || first == ';' || lowerName.endsWith(".erg") || lowerName.endsWith(".mrc")) {
-            return textWorkout(path, size, charset, lowerName, profile);
+            return textWorkout(path, size, charset, lowerName, profile, workoutStepLimit);
         }
         if (lowerName.endsWith(".fit") || lowerName.endsWith(".gpx") || lowerName.endsWith(".zwo")) {
             throw malformed("The file contents do not match its format.");
@@ -158,8 +173,13 @@ final class FileImport {
         return new BufferedReader(new InputStreamReader(open(path), charset));
     }
 
-    private static Parsed xml(Path path, long size, WorkoutProfile.Builder profile) throws IOException {
-        XmlImport handler = new XmlImport(size, profile);
+    static Parsed courseGeometry(Path path, long size, int trackLimit) throws IOException {
+        return xml(path, size, null, trackLimit, LocalLibrary.MAX_WORKOUT_PREVIEW);
+    }
+
+    private static Parsed xml(Path path, long size, WorkoutProfile.Builder profile, int trackLimit, int workoutStepLimit)
+            throws IOException {
+        XmlImport handler = new XmlImport(size, profile, trackLimit, workoutStepLimit);
         try (InputStream input = open(path)) {
             SAXParserFactory factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(true);
@@ -186,8 +206,8 @@ final class FileImport {
         final long size;
         final WorkoutProfile.Builder profile;
         final String[] path = new String[MAX_XML_DEPTH + 1];
-        final Track track = new Track();
-        final Track route = new Track();
+        final Track track;
+        final Track route;
         Format format;
         String rootNamespace;
         int depth;
@@ -205,11 +225,14 @@ final class FileImport {
         double zwoSeconds;
         boolean unknownWorkoutDuration;
         int steps;
-        final Parsed zwo = new Parsed(Kind.WORKOUT, Format.ZWO);
+        final Parsed zwo;
 
-        XmlImport(long size, WorkoutProfile.Builder profile) {
+        XmlImport(long size, WorkoutProfile.Builder profile, int trackLimit, int workoutStepLimit) {
             this.size = size;
             this.profile = profile;
+            zwo = new Parsed(Kind.WORKOUT, Format.ZWO, workoutStepLimit);
+            track = new Track(trackLimit);
+            route = new Track(trackLimit);
         }
 
         @Override public void startDTD(String name, String publicId, String systemId) throws SAXException {
@@ -412,7 +435,7 @@ final class FileImport {
     }
 
     private static Parsed textWorkout(Path path, long size, Charset charset, String lowerName,
-            WorkoutProfile.Builder profile) throws IOException {
+            WorkoutProfile.Builder profile, int workoutStepLimit) throws IOException {
         limit(size, MAX_WORKOUT_BYTES, "The workout is over 1 MiB.");
         String title = "";
         String description = "";
@@ -443,7 +466,7 @@ final class FileImport {
                 if (upper.equals("[COURSE DATA]") && !started) {
                     started = true;
                     Format format = columns != null ? columns : lowerName.endsWith(".mrc") ? Format.MRC : Format.ERG;
-                    result = new Parsed(Kind.WORKOUT, format);
+                    result = new Parsed(Kind.WORKOUT, format, workoutStepLimit);
                 } else if (started) {
                     String[] parts = WORKOUT_COLUMNS.split(line, 3);
                     if (parts.length != 2 || ++points > MAX_WORKOUT_ITEMS) {

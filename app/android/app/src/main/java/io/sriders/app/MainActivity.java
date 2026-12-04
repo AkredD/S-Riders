@@ -59,6 +59,10 @@ public final class MainActivity extends Activity {
     private boolean backRegistered;
     private OnBackInvokedCallback backCallback;
     private Runnable renderCallback;
+    private S510SyncController s510;
+    private long knownS510Library;
+    private S510SyncController.LibraryState knownS510State;
+    private final Runnable observeS510 = this::onS510Changed;
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(displayContext(base));
@@ -90,6 +94,9 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         session = (UiSession) getLastNonConfigurationInstance();
+        s510 = S510SyncController.get(this);
+        knownS510Library = s510.libraryVersion();
+        knownS510State = s510.libraryState();
         boolean newSession = session == null;
         if (newSession) session = new UiSession(getApplicationContext(), state);
         Configuration configuration = getResources().getConfiguration();
@@ -124,6 +131,31 @@ public final class MainActivity extends Activity {
         super.onResume();
         session.resumeIntegrations();
         if (!session.loadingLibrary) session.refreshSpace();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        s510.start(observeS510);
+    }
+
+    @Override protected void onStop() {
+        s510.stop(observeS510);
+        super.onStop();
+    }
+
+    private void onS510Changed() {
+        long version = s510.libraryVersion();
+        S510SyncController.LibraryState state = s510.libraryState();
+        boolean statusChanged = !state.equals(knownS510State);
+        knownS510State = state;
+        if (version != knownS510Library) {
+            knownS510Library = version;
+            session.reload();
+        } else if (statusChanged) render();
+    }
+
+    S510SyncController.LibraryState deviceLibrary() {
+        return s510.libraryState();
     }
 
     @Override protected void onPause() {
@@ -208,6 +240,10 @@ public final class MainActivity extends Activity {
 
     void openStravaRoute(String routeId) {
         if (!openBrowser("https://www.strava.com/routes/" + routeId)) session.report(true, R.string.strava_open_error);
+    }
+
+    void openS510() {
+        startActivity(new Intent(this, S510Activity.class));
     }
 
     void chooseImportSource(UiSession.Scope scope) {

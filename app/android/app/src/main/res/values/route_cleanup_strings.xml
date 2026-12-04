@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_manage">Manage</string>
+    <string name="route_manage_title">Manage routes</string>
+    <string name="workout_manage_title">Manage workouts</string>
+    <string name="route_manage_saved">Saved</string>
+    <string name="route_manage_archived">Archived</string>
+    <string name="route_manage_no_archived">No archived routes</string>
+    <string name="workout_manage_no_archived">No archived workouts</string>
+    <string name="route_manage_all">Select all</string>
+    <string name="route_manage_clear">Clear selection</string>
+    <string name="route_manage_selected">%1$d selected</string>
+    <string name="route_manage_restore">Restore</string>
+    <string name="route_manage_delete">Delete</string>
+    <string name="route_manage_delete_title">Delete from this phone?</string>
+    <plurals name="route_manage_delete_confirm">
+        <item quantity="one">Permanently remove %1$d route from this phone. Sync also removes matching copies from the S510. To add a removed Strava route again, paste its link.</item>
+        <item quantity="other">Permanently remove %1$d routes from this phone. Sync also removes matching copies from the S510. To add a removed Strava route again, paste its link.</item>
+    </plurals>
+    <plurals name="workout_manage_delete_confirm">
+        <item quantity="one">Permanently remove %1$d workout from this phone. Sync also removes matching copies from the S510.</item>
+        <item quantity="other">Permanently remove %1$d workouts from this phone. Sync also removes matching copies from the S510.</item>
+    </plurals>
+    <string name="route_bulk_archived">Archived %1$d on this phone</string>
+    <string name="route_bulk_restored">Restored %1$d</string>
+    <string name="route_bulk_deleted">Deleted %1$d from this phone</string>
+    <string name="route_bulk_partial">Changed %1$d of %2$d selected files. Check the selection and try again.</string>
+    <string name="strava_sync_with_excluded">Added %1$d · Already saved %2$d · Excluded %4$d · Errors %3$d</string>
+</resources>

@@ -1,5 +1,6 @@
 package io.sriders.app;
 
+import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -10,6 +11,7 @@ import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
@@ -35,6 +37,7 @@ import static io.sriders.app.LocalLibrary.Kind;
 import static io.sriders.app.LocalLibrary.ScheduledWorkout;
 import static io.sriders.app.LocalLibrary.WorkoutStep;
 import static io.sriders.app.UiSession.Page;
+import static io.sriders.app.UiSession.RouteCleanup;
 import static io.sriders.app.UiSession.Screen;
 import static io.sriders.app.UiSession.Scope;
 import static io.sriders.app.UiSession.Tab;
@@ -91,6 +94,8 @@ final class UiScreens {
             case ABOUT: about(content); break;
             case PICK_ROUTE: planPicker(content, Kind.ROUTE); break;
             case PICK_WORKOUT: planPicker(content, Kind.WORKOUT); break;
+            case MANAGE_ROUTES: managePlannedFiles(content, Kind.ROUTE); break;
+            case MANAGE_WORKOUTS: managePlannedFiles(content, Kind.WORKOUT); break;
             default: break;
         }
     }
@@ -113,6 +118,11 @@ final class UiScreens {
                     () -> session.open(Screen.STORAGE));
             ui.gap(content, 14);
         }
+        if (activity.deviceLibrary().storageFull()) {
+            ui.entry(content, text(R.string.s510_full), text(R.string.route_manage_title), Ui.Icon.STORAGE, false,
+                    () -> session.open(Screen.MANAGE_ROUTES));
+            ui.gap(content, 14);
+        }
 
         LocalDate today = LocalDate.now();
         boolean hasPlannedWorkouts = todayWorkouts(content, today);
@@ -128,6 +138,7 @@ final class UiScreens {
         } else {
             planRow(plan, Kind.WORKOUT, R.string.workout, Ui.Icon.WORKOUTS, Screen.PICK_WORKOUT);
         }
+        ui.entry(plan, text(R.string.s510_sync), null, Ui.Icon.DEVICES, false, activity::openS510);
         ui.entry(plan, text(R.string.import_action), text(R.string.import_choices), Ui.Icon.STORAGE,
                 false, () -> activity.chooseImportSource(Scope.TODAY));
         plan.removeViewAt(plan.getChildCount() - 1);
@@ -142,21 +153,22 @@ final class UiScreens {
         for (ScheduledWorkout workout : session.schedule) {
             Entry entry = session.entry(workout.entryId);
             if (!workout.day.equals(today) || entry == null || entry.archived) continue;
-            plannedWorkout(planned, scheduledTitle(workout, entry), entry, () -> session.openScheduled(workout));
+            plannedWorkout(planned, scheduledTitle(workout, entry), entry, summary(entry, scheduledSource(workout)),
+                    () -> session.openScheduled(workout));
             if (selectedWorkout != null && selectedWorkout.id.equals(entry.id)) selectedOnCalendar = true;
         }
         if (selectedWorkout != null && !selectedOnCalendar) {
-            plannedWorkout(planned, selectedWorkout.title, selectedWorkout, () -> session.openDetails(selectedWorkout.id));
+            plannedWorkout(planned, selectedWorkout.title, selectedWorkout, summary(selectedWorkout),
+                    () -> session.openDetails(selectedWorkout.id));
         }
         if (planned.getChildCount() == 0) return false;
         addTodaySection(content, planned, R.string.today_planned_workouts);
         return true;
     }
 
-    private void plannedWorkout(LinearLayout panel, String title, Entry entry, Runnable click) {
+    private void plannedWorkout(LinearLayout panel, String title, Entry entry, String metadata, Runnable click) {
         WorkoutProfile profile = session.workoutProfile(entry);
         View chart = profile == null || profile.intervals.isEmpty() ? null : new WorkoutProfileView(ui, profile, true);
-        String metadata = summary(entry);
         if (chart != null && !profile.complete) metadata += " · " + text(R.string.workout_profile_partial);
         View row = ui.entryView(title, metadata, Ui.Icon.WORKOUTS, false, chart, click);
         panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
@@ -196,10 +208,21 @@ final class UiScreens {
     private void library(LinearLayout content, Tab tab) {
         TextView location = ui.label(text(R.string.on_phone), 12, ui.muted, true);
         content.addView(location);
-        boolean inlineAdd = activity.getResources().getConfiguration().fontScale <= 1.3f;
+        boolean showManage = (tab == Tab.ROUTES || tab == Tab.WORKOUTS)
+                && session.entries.stream().anyMatch(entry -> entry.kind == tab.kind);
+        boolean inlineAdd = activity.getResources().getConfiguration().fontScale <= 1.3f
+                && (!showManage || (spacious && (tab != Tab.WORKOUTS
+                || activity.getResources().getConfiguration().screenWidthDp >= 385)));
         LinearLayout heading = inlineAdd ? ui.row() : ui.column();
         TextView label = ui.heading(text(tab.label), 35);
         heading.addView(label, new LinearLayout.LayoutParams(inlineAdd ? 0 : -1, -2, inlineAdd ? 1 : 0));
+        if (showManage) {
+            Button manage = ui.action(text(R.string.route_manage), false, () -> session.openCleanup(tab.kind));
+            LinearLayout.LayoutParams manageParams = new LinearLayout.LayoutParams(-2, -2);
+            if (inlineAdd) manageParams.setMarginStart(ui.dp(9));
+            else manageParams.topMargin = ui.dp(6);
+            heading.addView(manage, manageParams);
+        }
         Button add = ui.action("+ " + text(R.string.add), true, () -> activity.chooseImportSource(Scope.forKind(tab.kind)));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         if (inlineAdd) params.setMarginStart(ui.dp(9));
@@ -216,6 +239,102 @@ final class UiScreens {
         } else if (!session.loadingLibrary && !session.libraryFailed) {
             libraryEmpty(content, tab);
         }
+    }
+
+    private void managePlannedFiles(LinearLayout content, Kind kind) {
+        if (session.loadingLibrary || session.libraryFailed) return;
+        boolean archived = session.managingArchivedRoutes;
+        List<Entry> routes = items(kind, archived);
+        Set<String> selected = session.selectedCleanupFiles(kind);
+        boolean busy = session.saving > 0;
+
+        LinearLayout filters = ui.row();
+        addRouteManageButton(filters, text(R.string.route_manage_saved), !archived, !busy,
+                () -> session.manageArchivedRoutes(false));
+        addRouteManageButton(filters, text(R.string.route_manage_archived), archived, !busy,
+                () -> session.manageArchivedRoutes(true));
+        content.addView(filters);
+        ui.gap(content, 12);
+        if (routes.isEmpty()) {
+            int message = kind == Kind.ROUTE
+                    ? (archived ? R.string.route_manage_no_archived : R.string.routes_empty_title)
+                    : (archived ? R.string.workout_manage_no_archived : R.string.workouts_empty_title);
+            body(content, text(message));
+            return;
+        }
+
+        LinearLayout selection = ui.panel();
+        LinearLayout selectionHeading = ui.row();
+        TextView count = ui.label(activity.getString(R.string.route_manage_selected, selected.size()), 15, ui.text, true);
+        selectionHeading.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean allSelected = selected.size() == routes.size();
+        Button selectAll = ui.action(text(allSelected ? R.string.route_manage_clear : R.string.route_manage_all), false,
+                () -> session.selectCleanupFiles(kind, !allSelected));
+        selectAll.setEnabled(!busy);
+        selectionHeading.addView(selectAll, new LinearLayout.LayoutParams(-2, -2));
+        selection.addView(selectionHeading);
+        ui.gap(selection, 6);
+
+        LinearLayout operations = ui.row();
+        boolean hasSelection = !selected.isEmpty() && !busy;
+        addRouteManageButton(operations, text(archived ? R.string.route_manage_restore : R.string.archive),
+                false, hasSelection, () -> session.cleanPlannedFiles(kind,
+                        archived ? RouteCleanup.RESTORE : RouteCleanup.ARCHIVE, selected));
+        Button delete = addRouteManageButton(operations, text(R.string.route_manage_delete), false, hasSelection,
+                () -> confirmPlannedRemoval(kind, selected));
+        if (hasSelection) delete.setTextColor(ui.warn);
+        selection.addView(operations);
+        content.addView(selection);
+        ui.gap(content, 12);
+
+        for (Entry route : routes) {
+            LinearLayout row = ui.row();
+            row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.setMinimumHeight(ui.dp(56));
+            row.setPaddingRelative(0, ui.dp(4), ui.dp(4), ui.dp(4));
+            boolean checked = selected.contains(route.id);
+            row.setBackground(ui.interactive(checked ? ui.active : Color.TRANSPARENT, Color.TRANSPARENT, 4));
+            String metadata = summary(route) + " · " + fileSize(route.sizeBytes);
+            CheckBox check = new CheckBox(activity);
+            check.setButtonTintList(ColorStateList.valueOf(checked ? ui.accent : ui.muted));
+            check.setChecked(checked);
+            check.setContentDescription(route.title + "\n" + metadata);
+            check.setEnabled(!busy);
+            check.setOnClickListener(view -> session.toggleCleanupRoute(route.id));
+            row.addView(check, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+            LinearLayout labels = ui.column();
+            labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            labels.addView(ui.label(route.title, 16, ui.text, true));
+            labels.addView(ui.label(metadata, 13, ui.muted, false));
+            row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            row.setOnClickListener(view -> check.performClick());
+            row.setEnabled(!busy);
+            content.addView(row);
+            ui.divider(content);
+        }
+    }
+
+    private Button addRouteManageButton(LinearLayout row, CharSequence label, boolean primary, boolean enabled,
+            Runnable click) {
+        Button button = ui.action(label, primary, click);
+        button.setEnabled(enabled);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() != 0) params.setMarginStart(ui.dp(8));
+        row.addView(button, params);
+        return button;
+    }
+
+    private void confirmPlannedRemoval(Kind kind, Set<String> selected) {
+        int message = kind == Kind.ROUTE ? R.plurals.route_manage_delete_confirm : R.plurals.workout_manage_delete_confirm;
+        AlertDialog confirm = new AlertDialog.Builder(activity, ui.dark
+                ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle(R.string.route_manage_delete_title)
+                .setMessage(activity.getResources().getQuantityString(message,
+                        selected.size(), selected.size()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.route_manage_delete, (dialog, which) -> session.cleanPlannedFiles(kind, RouteCleanup.DELETE, selected))
+                .show();
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ui.warn);
     }
 
     private void workoutLibrary(LinearLayout content, List<Entry> active) {
@@ -259,7 +378,7 @@ final class UiScreens {
                 previous = workout.day;
             }
             Entry entry = session.entry(workout.entryId);
-            ui.entry(content, scheduledTitle(workout, entry), summary(entry), null, false,
+            ui.entry(content, scheduledTitle(workout, entry), summary(entry, scheduledSource(workout)), null, false,
                     () -> session.openScheduled(workout));
         }
     }
@@ -340,8 +459,8 @@ final class UiScreens {
     private void settings(LinearLayout content) {
         title(content, text(R.string.tab_settings));
         status(content);
-        ui.entry(content, text(R.string.devices), text(R.string.device_status), Ui.Icon.DEVICES,
-                false, () -> session.open(Screen.DEVICES));
+        ui.entry(content, text(R.string.devices), text(R.string.s510_title), Ui.Icon.DEVICES,
+                false, activity::openS510);
         ui.entry(content, text(R.string.integrations), "Strava · Intervals.icu", Ui.Icon.INTEGRATIONS,
                 false, () -> session.open(Screen.INTEGRATIONS));
         ui.entry(content, text(R.string.storage), text(R.string.storage_row), Ui.Icon.STORAGE, false, () -> {
@@ -467,7 +586,7 @@ final class UiScreens {
     }
 
     private void devices(LinearLayout content) {
-        empty(content, Ui.Icon.DEVICES, R.string.device_status, R.string.devices_body);
+        ui.entry(content, text(R.string.s510_sync), null, Ui.Icon.DEVICES, false, activity::openS510);
     }
 
     private void integrations(LinearLayout content) {
@@ -542,7 +661,7 @@ final class UiScreens {
         ScheduledWorkout scheduled = session.detailSchedule();
         CharSequence subtitle = entry.kind == Kind.RIDE
                 ? entry.format.name() + " · " + text(Tab.RIDES.label) : entrySource(entry);
-        if (scheduled != null) subtitle = calendarLabel(scheduled.day) + " · " + text(R.string.intervals);
+        if (scheduled != null) subtitle = calendarLabel(scheduled.day) + " · " + scheduledSource(scheduled);
         content.addView(ui.label(subtitle, 13, ui.muted, true));
         title(content, scheduled == null ? entry.title : scheduledTitle(scheduled, entry));
         status(content);
@@ -767,17 +886,32 @@ final class UiScreens {
     }
 
     private String summary(Entry entry) {
-        StringBuilder text = new StringBuilder(entry.kind == Kind.RIDE ? entry.format.name() : entrySource(entry));
+        return summary(entry, entry.kind == Kind.RIDE ? entry.format.name() : entrySource(entry));
+    }
+
+    private String summary(Entry entry, CharSequence source) {
+        StringBuilder text = new StringBuilder(source);
         if (Double.isFinite(entry.distanceMeters)) text.append(" · ").append(kilometers(entry.distanceMeters));
         if (entry.kind != Kind.ROUTE && entry.durationSeconds >= 0) {
             text.append(" · ").append(duration(entry.durationSeconds));
         }
+        S510SyncController.LibraryState device = activity.deviceLibrary();
+        if (device.paired() && entry.kind != Kind.RIDE && !entry.archived) {
+            int state = device.onDevice().contains(entry.id) ? R.string.s510_on_device
+                    : device.verified() ? R.string.s510_not_synced : R.string.s510_pending_sync;
+            text.append(" · ").append(text(state));
+        }
         return text.toString();
+    }
+
+    private String scheduledSource(ScheduledWorkout workout) {
+        return text(workout.eventId < 0 ? R.string.s510_title : R.string.intervals);
     }
 
     private CharSequence entrySource(Entry entry) {
         if (entry.stravaRouteId != null) return text(R.string.strava);
         if (entry.intervalsWorkout) return text(R.string.intervals);
+        if (entry.deviceSource) return text(R.string.s510_title);
         return text(R.string.source_file);
     }
 

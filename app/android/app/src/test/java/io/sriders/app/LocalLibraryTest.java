@@ -70,6 +70,8 @@ public final class LocalLibraryTest {
             Path root = temp.resolve("library");
             LocalLibrary library = open(root);
             routeAndArchive(library, root);
+            routeCleanup(temp.resolve("route-cleanup"));
+            s510DeviceProvenance(temp.resolve("s510-file-import"));
             workoutFormats(library);
             fitTypes(library);
             workoutProfiles(temp);
@@ -130,6 +132,158 @@ public final class LocalLibraryTest {
         check(Double.isNaN(sampled.ascentMeters), "missing elevation is not zero");
         closeTo(sampled.distanceMeters, 92025.05, 0.05, "distance includes unsampled points");
         closeTo(library.find(sampled.id).maxLongitude, 0.3, 0, "bounds include unsampled point");
+    }
+
+    private static void routeCleanup(Path root) throws Exception {
+        LocalLibrary library = open(root);
+        byte[] source = utf8(GPX);
+        LocalLibrary.Entry route = library.syncStravaRoute(new ByteArrayInputStream(source), "route.gpx", "111").entry;
+        library.importStravaRoute(new ByteArrayInputStream(source), "same.gpx", "222");
+        byte[] rideBytes = fit(4, false, 14);
+        LocalLibrary.Entry ride = ingest(library, rideBytes, "ride.fit", Kind.RIDE).entry;
+        LocalLibrary.Entry workout = ingest(library, utf8(ZWO), "workout.zwo", Kind.WORKOUT).entry;
+        expect(ImportError.WRONG_KIND, () -> library.deleteRoute(ride.id));
+        expect(ImportError.WRONG_KIND, () -> library.deleteRoute(workout.id));
+        expect(ImportError.WRONG_KIND, () -> library.setRouteArchived(ride.id, true));
+
+        library.setRouteArchived(route.id, true);
+        check(library.find(route.id).archived && Files.exists(library.originalFile(route.id).toPath()),
+                "archiving a route keeps its original");
+        library.setRouteArchived(route.id, false);
+        check(!library.find(route.id).archived, "route restore");
+
+        // Simulate account sync that starts streaming before the route is deleted.
+        InputStream downloading = new InputStream() {
+            private final ByteArrayInputStream bytes = new ByteArrayInputStream(source);
+            private boolean deleted;
+
+            @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+                if (!deleted) {
+                    library.deleteRoute(route.id);
+                    deleted = true;
+                }
+                return bytes.read(buffer, offset, length);
+            }
+
+            @Override public int read() {
+                return bytes.read();
+            }
+        };
+        check(library.syncStravaRoute(downloading, "ongoing.gpx", "111") == null,
+                "a completed deletion wins against an in-flight account sync");
+        LocalLibrary reopened = open(root);
+        check(reopened.find(route.id) == null && !Files.exists(root.resolve(route.id))
+                && !Files.exists(root.resolve(".removed-route-" + route.id)), "route cleanup reclaims local files");
+        check(reopened.stravaRouteExcluded("111") && reopened.stravaRouteExcluded("222")
+                && !reopened.stravaRouteExcluded("333"), "every known Strava origin is durably excluded");
+        check(reopened.syncStravaRoute(new ByteArrayInputStream(source), "skipped.gpx", "222") == null,
+                "later account sync skips a deleted route");
+        check(Arrays.equals(rideBytes, Files.readAllBytes(reopened.originalFile(ride.id).toPath()))
+                && reopened.find(workout.id) != null, "ride and workout survive route cleanup");
+
+        LocalLibrary.Entry added = reopened.importStravaRoute(new ByteArrayInputStream(source), "added.gpx", "111").entry;
+        check(added.id.equals(route.id) && added.stravaRouteIds.equals(List.of("111")), "explicit link can re-add a route");
+        Path removed = root.resolve(".removed-route-" + route.id);
+        LocalLibrary interrupted = new LocalLibrary(root, path -> {
+            if (path.equals(root) && Files.exists(removed)) throw new IOException("simulated cleanup interruption");
+        });
+        try {
+            interrupted.deleteRoute(route.id);
+            throw new AssertionError("cleanup interruption expected");
+        } catch (IOException expected) {
+            check(Files.isRegularFile(removed.resolve("original")), "cleanup retains bytes until the rename is durable");
+        }
+
+        Path afterRestart = Files.move(root, root.resolveSibling("reopened-cleanup"));
+        Path preCleanupDownload = afterRestart.resolveSibling("pre-cleanup-download");
+        LocalLibrary.Entry pending = open(preCleanupDownload)
+                .syncStravaRoute(new ByteArrayInputStream(source), "pending.gpx", "111").entry;
+        Files.move(preCleanupDownload.resolve(pending.id), afterRestart.resolve(".import-123"));
+        Path unmarked = Files.createDirectory(afterRestart.resolve(".removed-route-" + ride.id));
+        Files.write(unmarked.resolve("original"), rideBytes);
+        LocalLibrary recovered = open(afterRestart);
+        check(recovered.find(route.id) == null && !Files.exists(afterRestart.resolve(".removed-route-" + route.id))
+                && !Files.exists(afterRestart.resolve(".import-123")), "restart reclaims the route without resurrecting an old sync");
+        check(Files.isRegularFile(unmarked.resolve("original")) && recovered.find(ride.id) != null,
+                "cleanup recovery leaves unrelated files and rides alone");
+        Path empty = Files.createDirectory(afterRestart.resolve(".removed-route-" + route.id));
+        recovered.importStravaRoute(new ByteArrayInputStream(source), "readded.gpx", "111");
+        recovered.deleteRoute(route.id);
+        check(Files.notExists(empty) && recovered.find(route.id) == null,
+                "an empty directory left by a final cleanup interruption does not block a later deletion");
+    }
+
+    private static void s510DeviceProvenance(Path root) throws Exception {
+        LocalLibrary library = open(root);
+        byte[] workout = fit(5, false, 14);
+        LocalDate first = LocalDate.of(2026, 12, 4);
+        LocalLibrary.Entry received = library.importDeviceFile(new ByteArrayInputStream(workout), "s510.fit",
+                Kind.WORKOUT, first).entry;
+        check(library.importDeviceFile(new ByteArrayInputStream(workout), "next.fit", Kind.WORKOUT,
+                first.plusDays(1)).duplicate, "an identical S510 workout keeps distinct calendar days");
+        LocalLibrary reopened = open(root);
+        check(reopened.find(received.id).deviceSource && !reopened.find(received.id).intervalsWorkout,
+                "S510 workouts reopen with their own provenance");
+        List<LocalLibrary.ScheduledWorkout> occurrences = reopened.scheduledWorkouts();
+        check(occurrences.size() == 2 && occurrences.get(0).day.equals(first)
+                && occurrences.get(0).eventId < 0 && occurrences.get(1).day.equals(first.plusDays(1)),
+                "S510 dates survive across library instances");
+        reopened.recordScheduledWorkout(801, first, "Intervals session", received.id);
+        check(reopened.scheduledWorkouts().size() == 2 && reopened.scheduledWorkouts().get(0).eventId == 801,
+                "an Intervals event takes precedence over the same file and S510 date");
+
+        reopened.setPlannedFileArchived(received.id, true, Kind.WORKOUT);
+        check(reopened.scheduledWorkouts().isEmpty() && reopened.mirrorRemovedEntries().contains(received.id),
+                "archiving a workout hides all occurrences and marks it removed from mirrors");
+        check(reopened.importDeviceFile(new ByteArrayInputStream(workout), "device.fit", Kind.WORKOUT, first) == null,
+                "a verified device workout cannot revive an archive");
+        reopened.setPlannedFileArchived(received.id, false, Kind.WORKOUT);
+        check(reopened.scheduledWorkouts().size() == 2 && !reopened.mirrorRemovedEntries().contains(received.id),
+                "restoring a workout reactivates calendar dates and the mirror");
+        reopened.deletePlannedFile(received.id, Kind.WORKOUT);
+        check(reopened.find(received.id) == null && reopened.scheduledWorkouts().isEmpty()
+                && reopened.mirrorRemovedDigests(Kind.WORKOUT).contains(received.id),
+                "deleting a workout hides deleted calendar links and keeps its digest");
+        check(reopened.importIntervalsWorkout(new ByteArrayInputStream(workout), "intervals.fit") == null,
+                "account sync cannot immediately reimport a deleted workout");
+        check(ingest(reopened, workout, "explicit.fit", Kind.WORKOUT).entry.id.equals(received.id)
+                && !reopened.mirrorRemovedDigests(Kind.WORKOUT).contains(received.id),
+                "explicit file import permits adding a deleted workout again");
+
+        byte[] gpx = utf8("<gpx><rte><rtept lat='39' lon='-0.1'/><rtept lat='39.02' lon='-0.1'/></rte></gpx>");
+        LocalLibrary.Entry route = ingest(reopened, gpx, "short.gpx", Kind.ROUTE).entry;
+        byte[] course = S510FitCourse.encode(reopened.originalFile(route.id).toPath(), route.sizeBytes, route.title);
+        String wire = reopened.deviceEncodingDigest(route);
+        reopened.deleteRoute(route.id);
+        check(reopened.mirrorRemovedDigests(Kind.ROUTE).contains(wire)
+                && reopened.importDeviceFile(new ByteArrayInputStream(course), "device.fit", Kind.ROUTE, null) == null,
+                "deletion blocks an older S510 FIT copy of a GPX route");
+
+        LocalLibrary.Entry zwo = ingest(reopened, utf8(ZWO), "timer.zwo", Kind.WORKOUT).entry;
+        byte[] converted = LocalLibrary.convertForS510(zwo, reopened.originalFile(zwo.id).toPath());
+        String convertedDigest = reopened.deviceEncodingDigest(zwo);
+        check(convertedDigest.equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(converted))),
+                "supported text workouts use the exact same bytes for mirror identity and transfer");
+        LocalDate externalDay = first.plusDays(2);
+        check(reopened.recordDeviceWorkoutDay(zwo.id, externalDay)
+                        && !reopened.recordDeviceWorkoutDay(zwo.id, externalDay),
+                "an existing source workout can adopt a new S510 day exactly once");
+        LocalLibrary afterReopen = open(root);
+        List<LocalLibrary.ScheduledWorkout> linkedDays = afterReopen.scheduledWorkouts().stream()
+                .filter(occurrence -> occurrence.entryId.equals(zwo.id)).toList();
+        LocalLibrary.Entry reopenedWorkout = afterReopen.find(zwo.id);
+        check(linkedDays.size() == 1 && linkedDays.get(0).day.equals(externalDay)
+                        && !reopenedWorkout.deviceSource && reopenedWorkout.format == Format.ZWO,
+                "the S510 day survives reopening and preserves the original and its file source");
+        reopened.setPlannedFileArchived(zwo.id, true, Kind.WORKOUT);
+        check(reopened.mirrorRemovedDigests(Kind.WORKOUT).contains(convertedDigest)
+                && reopened.importDeviceFile(new ByteArrayInputStream(converted), "old.fit", Kind.WORKOUT, first) == null
+                && !afterReopen.recordDeviceWorkoutDay(zwo.id, first),
+                "an archived text workout blocks its converted FIT counterpart");
+        reopened.deletePlannedFile(zwo.id, Kind.WORKOUT);
+        check(reopened.mirrorRemovedDigests(Kind.WORKOUT).contains(convertedDigest)
+                        && !afterReopen.recordDeviceWorkoutDay(zwo.id, first),
+                "the text workout's wire digest survives permanent cleanup");
     }
 
     private static void workoutFormats(LocalLibrary library) throws Exception {
@@ -559,7 +713,7 @@ public final class LocalLibraryTest {
         }
     }
 
-    private static byte[] fit(int type, boolean big, int header) {
+    static byte[] fit(int type, boolean big, int header) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         definition(body, 0, big, 0, 0, 1, 0, 4, 4, 0x86);
         body.writeBytes(new byte[]{0, (byte) type});

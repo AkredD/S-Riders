@@ -19,6 +19,8 @@ import java.util.concurrent.Executors;
 public final class RouteMapActivity extends Activity {
     static final String ENTRY_ID = "io.sriders.app.MAP_ENTRY_ID";
     private final ExecutorService loader = Executors.newSingleThreadExecutor(r -> new Thread(r, "sriders-map-file"));
+    private final Runnable keepSyncActive = () -> {};
+    private S510SyncController sync;
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(MainActivity.displayContext(base));
@@ -26,6 +28,7 @@ public final class RouteMapActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        sync = S510SyncController.get(this);
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         Ui ui = new Ui(this, dark);
@@ -72,6 +75,16 @@ public final class RouteMapActivity extends Activity {
                 body.addView(map, new FrameLayout.LayoutParams(-1, -1));
             });
         });
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        sync.start(keepSyncActive);
+    }
+
+    @Override protected void onStop() {
+        sync.stop(keepSyncActive);
+        super.onStop();
     }
 
     @Override protected void onDestroy() {

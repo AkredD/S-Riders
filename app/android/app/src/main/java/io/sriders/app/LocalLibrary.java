@@ -48,12 +48,21 @@ public final class LocalLibrary {
     private static final String INTERVALS_WORKOUT_SOURCE = "intervals-workout-v1";
     private static final String ARCHIVED = "archived";
     private static final String READY = "ready-sha256";
+    private static final String STRAVA_EXCLUSIONS = "strava-route-exclusions-v1";
+    private static final String STRAVA_SYNC_STAGE = "strava-sync-stage-v1";
+    private static final String DISCARDED_ROUTE_PREFIX = ".removed-route-";
+    private static final String DISCARDED_WORKOUT_PREFIX = ".removed-workout-";
+    private static final String ROUTE_REMOVAL = "route-removal-v1";
+    private static final String WORKOUT_REMOVAL = "workout-removal-v1";
+    private static final String MIRROR_REMOVALS = "mirror-removals-v1";
+    private static final String AUTOMATIC_WORKOUT_STAGE = "auto-workout-stage-v1";
     private static final int METADATA_VERSION = 1;
     private static final Pattern ID = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern STAGING = Pattern.compile("\\.import-[0-9]{1,20}");
     private static final Pattern EVENT_FILE = Pattern.compile("[1-9][0-9]{0,18}\\.event");
     private static final Pattern STRAVA_ID = Pattern.compile("[1-9][0-9]{0,19}");
     private static final int MAX_STRAVA_ORIGINS = 128;
+    private static final int MAX_DEVICE_WORKOUT_DAYS = 512;
     // Activities and the sharing provider can use independent instances in the app process.
     private static final Object STORAGE_LOCK = new Object();
     private static final Set<Path> RECOVERED_DIRECTORIES = new HashSet<>();
@@ -156,6 +165,7 @@ public final class LocalLibrary {
         public final String stravaRouteId;
         public final List<String> stravaRouteIds;
         public final boolean intervalsWorkout;
+        public final boolean deviceSource;
         /** Source activity identifier and local recorded day, or null for files without that metadata. */
         public final String intervalsRideId;
         public final LocalDate recordedDay;
@@ -193,6 +203,7 @@ public final class LocalLibrary {
             this.stravaRouteIds = Collections.unmodifiableList(origin.stravaIds);
             this.stravaRouteId = stravaRouteIds.isEmpty() ? null : stravaRouteIds.get(0);
             this.intervalsWorkout = intervalsWorkout;
+            this.deviceSource = origin.device;
             this.intervalsRideId = origin.rideId;
             this.recordedDay = origin.recordedDay;
         }
@@ -221,12 +232,21 @@ public final class LocalLibrary {
         final String rideId;
         final LocalDate recordedDay;
         final String rideTitle;
+        final boolean device;
+        final List<LocalDate> deviceWorkoutDays;
 
         Origin(List<String> stravaIds, String rideId, LocalDate recordedDay, String rideTitle) {
+            this(stravaIds, rideId, recordedDay, rideTitle, false, Collections.emptyList());
+        }
+
+        Origin(List<String> stravaIds, String rideId, LocalDate recordedDay, String rideTitle,
+                boolean device, List<LocalDate> deviceWorkoutDays) {
             this.stravaIds = stravaIds;
             this.rideId = rideId;
             this.recordedDay = recordedDay;
             this.rideTitle = rideTitle;
+            this.device = device;
+            this.deviceWorkoutDays = deviceWorkoutDays;
         }
 
         Origin withImported(Origin incoming) throws IOException {
@@ -240,14 +260,31 @@ public final class LocalLibrary {
                 }
                 List<String> routes = new ArrayList<>(stravaIds);
                 routes.add(routeId);
-                return new Origin(routes, rideId, recordedDay, rideTitle);
+                return new Origin(routes, rideId, recordedDay, rideTitle, device, deviceWorkoutDays);
             }
             if (incoming.rideId != null && (rideId == null || rideId.equals(incoming.rideId))
                     && !(Objects.equals(rideId, incoming.rideId) && Objects.equals(recordedDay, incoming.recordedDay)
                     && rideTitle.equals(incoming.rideTitle))) {
-                return incoming;
+                return new Origin(stravaIds, incoming.rideId, incoming.recordedDay, incoming.rideTitle,
+                        device, deviceWorkoutDays);
+            }
+            if (incoming.device) {
+                Origin withDay = incoming.deviceWorkoutDays.isEmpty()
+                        ? this : withDeviceWorkoutDay(incoming.deviceWorkoutDays.get(0));
+                return device ? withDay : new Origin(stravaIds, rideId, recordedDay, rideTitle,
+                        true, withDay.deviceWorkoutDays);
             }
             return this;
+        }
+
+        Origin withDeviceWorkoutDay(LocalDate day) throws IOException {
+            if (deviceWorkoutDays.contains(day)) return this;
+            if (deviceWorkoutDays.size() >= MAX_DEVICE_WORKOUT_DAYS) {
+                throw new IOException("Too many S510 workout dates.");
+            }
+            List<LocalDate> days = new ArrayList<>(deviceWorkoutDays);
+            days.add(day);
+            return new Origin(stravaIds, rideId, recordedDay, rideTitle, device, days);
         }
     }
 
@@ -327,6 +364,19 @@ public final class LocalLibrary {
 
     /** Marks an entry archived or restored and returns its updated preview. */
     public Entry setArchived(String id, boolean archived) throws IOException {
+        return setArchived(id, archived, null);
+    }
+
+    void setRouteArchived(String id, boolean archived) throws IOException {
+        setArchived(id, archived, Kind.ROUTE);
+    }
+
+    void setPlannedFileArchived(String id, boolean archived, Kind kind) throws IOException {
+        requirePlannedKind(kind);
+        setArchived(id, archived, kind);
+    }
+
+    private Entry setArchived(String id, boolean archived, Kind kind) throws IOException {
         synchronized (STORAGE_LOCK) {
             Path path = entryPath(id);
             if (path == null) {
@@ -336,7 +386,9 @@ public final class LocalLibrary {
             if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("The file is no longer in the library.");
             }
-            Entry before = readEntry(path, true);
+            Entry before = readEntry(path, kind == null);
+            if (kind != null) checkImportType(before.kind, before.format, kind, false);
+            if (archived && before.kind != Kind.RIDE) rememberMirrorRemoval(before, path);
             if (before.archived == archived) {
                 return before;
             }
@@ -347,8 +399,213 @@ public final class LocalLibrary {
                 Files.delete(marker);
             }
             directorySync.sync(path);
-            return readEntry(path, true);
+            return readEntry(path, kind == null);
         }
+    }
+
+    /** Removes one positively identified route original from this phone. */
+    void deleteRoute(String id) throws IOException {
+        deletePlannedFile(id, Kind.ROUTE);
+    }
+
+    void deletePlannedFile(String id, Kind kind) throws IOException {
+        requirePlannedKind(kind);
+        synchronized (STORAGE_LOCK) {
+            checkInterrupted();
+            Path path = entryPath(id);
+            if (path == null) throw new IOException("The route ID is invalid.");
+            ensureDirectory();
+            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return;
+            Entry entry = readEntry(path, false);
+            checkImportType(entry.kind, entry.format, kind, false);
+            if (kind == Kind.ROUTE) excludeStravaRoutes(entry.stravaRouteIds);
+            rememberMirrorRemoval(entry, path);
+
+            Path discarded = directory.resolve(discardedPrefix(kind) + id);
+            if (Files.exists(discarded, LinkOption.NOFOLLOW_LINKS)) eraseDiscardedFile(discarded, id, kind);
+            writeSidecar(path.resolve(removalProof(kind)), output -> output.writeUTF(id));
+            Files.move(path, discarded, StandardCopyOption.ATOMIC_MOVE);
+            directorySync.sync(directory);
+            eraseDiscardedFile(discarded, id, kind);
+        }
+    }
+
+    private static void requirePlannedKind(Kind kind) {
+        if (kind != Kind.ROUTE && kind != Kind.WORKOUT) {
+            throw new IllegalArgumentException("Only a route or workout can be removed.");
+        }
+    }
+
+    private static String discardedPrefix(Kind kind) {
+        return kind == Kind.ROUTE ? DISCARDED_ROUTE_PREFIX : DISCARDED_WORKOUT_PREFIX;
+    }
+
+    private static String removalProof(Kind kind) {
+        return kind == Kind.ROUTE ? ROUTE_REMOVAL : WORKOUT_REMOVAL;
+    }
+
+    private Path mirrorRemovalDirectory(Kind kind) {
+        return directory.resolve(MIRROR_REMOVALS).resolve(kind.name());
+    }
+
+    private void rememberMirrorRemoval(Entry entry, Path path) throws IOException {
+        Path markers = mirrorRemovalDirectory(entry.kind);
+        Path marker = markers.resolve(entry.id);
+        if (Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            directorySync.sync(markers);
+            return;
+        }
+        if (!Files.isDirectory(markers, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createDirectories(markers);
+            directorySync.sync(markers.getParent());
+            directorySync.sync(directory);
+        }
+        String wireDigest = entry.id;
+        if (entry.format != Format.FIT) {
+            try {
+                wireDigest = deviceEncodingDigest(entry, path);
+            } catch (InterruptedIOException interrupted) {
+                throw interrupted;
+            } catch (IOException unsendable) {
+                // A planned file can be unavailable for S510 encoding but still removable from the phone.
+            }
+        }
+        String digest = wireDigest;
+        writeSidecar(marker, out -> out.writeUTF(digest));
+    }
+
+    private boolean mirrorRemovalActive(String id) {
+        Path path = directory.resolve(id);
+        return !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                || Files.isRegularFile(path.resolve(ARCHIVED), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    Set<String> mirrorRemovedEntries() throws IOException {
+        synchronized (STORAGE_LOCK) {
+            ensureDirectory();
+            Set<String> ids = new HashSet<>();
+            collectMirrorRemovals(Kind.ROUTE, ids, false);
+            collectMirrorRemovals(Kind.WORKOUT, ids, false);
+            return ids;
+        }
+    }
+
+    Set<String> mirrorRemovedDigests(Kind kind) throws IOException {
+        requirePlannedKind(kind);
+        synchronized (STORAGE_LOCK) {
+            ensureDirectory();
+            Set<String> digests = new HashSet<>();
+            collectMirrorRemovals(kind, digests, true);
+            return digests;
+        }
+    }
+
+    private void collectMirrorRemovals(Kind kind, Set<String> ids, boolean includeWire) throws IOException {
+        Path folder = mirrorRemovalDirectory(kind);
+        if (Files.notExists(folder, LinkOption.NOFOLLOW_LINKS)) return;
+        File[] markers = folder.toFile().listFiles((parent, name) -> ID.matcher(name).matches());
+        if (markers == null) throw new IOException("Could not read the S510 removal records.");
+        for (File marker : markers) {
+            if (!mirrorRemovalActive(marker.getName())) continue;
+            ids.add(marker.getName());
+            if (includeWire) {
+                try (DataInputStream input = openSidecar(marker.toPath())) {
+                    String wire = input.readUTF();
+                    if (!ID.matcher(wire).matches() || input.read() != -1) {
+                        throw new IOException("An S510 removal digest is invalid.");
+                    }
+                    ids.add(wire);
+                }
+            }
+        }
+    }
+
+    private boolean mirrorReplacementBlocked(Kind kind, String id) throws IOException {
+        Set<String> digests = new HashSet<>();
+        collectMirrorRemovals(kind, digests, true);
+        return digests.contains(id);
+    }
+
+    String deviceEncodingDigest(Entry entry) throws IOException {
+        synchronized (STORAGE_LOCK) {
+            ensureDirectory();
+            Path path = entryPath(entry.id);
+            if (path == null || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("This file is no longer available.");
+            }
+            return deviceEncodingDigest(entry, path);
+        }
+    }
+
+    private static String deviceEncodingDigest(Entry entry, Path path) throws IOException {
+        requirePlannedKind(entry.kind);
+        Path original = path.resolve(ORIGINAL);
+        if (entry.format == Format.FIT) return hashOriginal(original);
+        return hex(sha256().digest(convertForS510(entry, original)));
+    }
+
+    static byte[] convertForS510(Entry entry, Path original) throws IOException {
+        if (entry.kind == Kind.ROUTE && entry.format == Format.GPX) {
+            return S510FitCourse.encode(original, entry.sizeBytes, entry.title);
+        }
+        if (entry.kind == Kind.WORKOUT && (entry.format == Format.ZWO || entry.format == Format.ERG
+                || entry.format == Format.MRC)) {
+            return S510FitWorkout.encode(original, entry.sizeBytes, entry.title, entry.format);
+        }
+        throw new IOException("This file cannot be sent to the S510.");
+    }
+
+    boolean stravaRouteExcluded(String routeId) throws IOException {
+        if (!validStravaId(routeId)) throw new IllegalArgumentException("Invalid Strava route ID.");
+        synchronized (STORAGE_LOCK) {
+            ensureDirectory();
+            return isStravaRouteExcluded(routeId);
+        }
+    }
+
+    private boolean isStravaRouteExcluded(String routeId) {
+        return Files.exists(directory.resolve(STRAVA_EXCLUSIONS).resolve(routeId), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private void excludeStravaRoutes(List<String> routes) throws IOException {
+        if (routes.isEmpty()) return;
+        Path markers = directory.resolve(STRAVA_EXCLUSIONS);
+        if (!Files.isDirectory(markers, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(markers);
+        directorySync.sync(directory);
+        for (String id : routes) {
+            if (!isStravaRouteExcluded(id)) Files.createFile(markers.resolve(id));
+        }
+        directorySync.sync(markers);
+    }
+
+    private void eraseDiscardedFile(Path discarded, String id, Kind kind) throws IOException {
+        Path authorization = discarded.resolve(removalProof(kind));
+        if (!Files.isDirectory(discarded, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("The removed file is not in a directory.");
+        }
+        if (Files.notExists(authorization, LinkOption.NOFOLLOW_LINKS)) {
+            // A stop after removing the record can leave an empty cleanup directory.
+            Files.delete(discarded);
+            directorySync.sync(directory);
+            return;
+        }
+        try (DataInputStream input = openSidecar(authorization)) {
+            if (!id.equals(input.readUTF()) || input.read() != -1) {
+                throw new IOException("The removed file has an invalid removal record.");
+            }
+        }
+        Files.deleteIfExists(discarded.resolve(ORIGINAL));
+        Files.deleteIfExists(discarded.resolve(READY));
+        Files.deleteIfExists(discarded.resolve(ARCHIVED));
+        if (kind == Kind.WORKOUT) Files.deleteIfExists(discarded.resolve(INTERVALS_WORKOUT_SOURCE));
+        Files.deleteIfExists(discarded.resolve(STRAVA_SYNC_STAGE));
+        Files.deleteIfExists(discarded.resolve(AUTOMATIC_WORKOUT_STAGE));
+        Files.deleteIfExists(discarded.resolve(ORIGIN_METADATA));
+        Files.deleteIfExists(discarded.resolve(METADATA));
+        directorySync.sync(discarded);
+        Files.delete(authorization);
+        Files.delete(discarded);
+        directorySync.sync(directory);
     }
 
     /** Lists scheduled occurrences whose linked originals are active. */
@@ -362,21 +619,56 @@ public final class LocalLibrary {
             File[] files = scheduleFiles(directory.resolve(SCHEDULE_DIRECTORY));
             List<ScheduledWorkout> workouts = new ArrayList<>(files.length);
             Map<String, Entry> linkedEntries = new HashMap<>();
+            Set<String> occupiedDays = new HashSet<>();
             for (File file : files) {
                 checkInterrupted();
                 ScheduledWorkout workout = readScheduledWorkout(file.toPath());
                 Entry entry = linkedEntries.get(workout.entryId);
                 if (entry == null) {
+                    if (Files.notExists(directory.resolve(workout.entryId), LinkOption.NOFOLLOW_LINKS)
+                            && Files.isRegularFile(mirrorRemovalDirectory(Kind.WORKOUT).resolve(workout.entryId),
+                                    LinkOption.NOFOLLOW_LINKS)) continue;
                     entry = markScheduledEntry(workout.entryId);
                     linkedEntries.put(workout.entryId, entry);
                 }
                 if (includeArchived || !entry.archived) {
                     workouts.add(new ScheduledWorkout(workout.eventId, workout.entryId, workout.title, workout.day, entry.archived));
+                    occupiedDays.add(workout.entryId + ":" + workout.day);
+                }
+            }
+            for (Entry entry : list()) {
+                if (entry.kind != Kind.WORKOUT || (!includeArchived && entry.archived)) continue;
+                for (LocalDate day : entry.origin.deviceWorkoutDays) {
+                    String key = entry.id + ":" + day;
+                    if (occupiedDays.add(key)) {
+                        long id = Long.parseUnsignedLong(hex(sha256().digest(key.getBytes(StandardCharsets.US_ASCII)))
+                                .substring(0, 16), 16) | Long.MIN_VALUE;
+                        workouts.add(new ScheduledWorkout(id, entry.id, entry.title, day, entry.archived));
+                    }
                 }
             }
             workouts.sort(Comparator.comparing((ScheduledWorkout workout) -> workout.day)
                     .thenComparingLong(workout -> workout.eventId));
             return Collections.unmodifiableList(workouts);
+        }
+    }
+
+    /** Adds a verified device occurrence to an existing active workout, retaining its original source. */
+    boolean recordDeviceWorkoutDay(String supportedOriginalId, LocalDate day) throws IOException {
+        if (day == null || day.getYear() < 1 || day.getYear() > 9999) {
+            throw new IOException("An S510 workout has an invalid date.");
+        }
+        synchronized (STORAGE_LOCK) {
+            Path path = entryPath(supportedOriginalId);
+            if (path == null) return false;
+            ensureDirectory();
+            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return false;
+            Entry current = readEntry(path, false);
+            if (current.archived || current.kind != Kind.WORKOUT) return false;
+            Origin updated = current.origin.withDeviceWorkoutDay(day);
+            if (updated == current.origin) return false;
+            writeSidecar(path.resolve(ORIGIN_METADATA), output -> writeOrigin(output, updated));
+            return true;
         }
     }
 
@@ -508,11 +800,34 @@ public final class LocalLibrary {
 
     /** Imports a route and records its Strava origin, including when its GPX already exists locally. */
     public ImportResult importStravaRoute(InputStream source, String displayName, String stravaRouteId) throws IOException {
+        return importStravaRoute(source, displayName, stravaRouteId, false);
+    }
+
+    /** Returns null if a phone cleanup excluded this route from account sync. */
+    ImportResult syncStravaRoute(InputStream source, String displayName, String stravaRouteId) throws IOException {
+        return importStravaRoute(source, displayName, stravaRouteId, true);
+    }
+
+    private ImportResult importStravaRoute(InputStream source, String displayName, String stravaRouteId, boolean sync)
+            throws IOException {
         if (!validStravaId(stravaRouteId)) {
             throw new IllegalArgumentException("A Strava route needs a positive 64-bit decimal ID.");
         }
         Origin origin = new Origin(Collections.singletonList(stravaRouteId), null, null, "");
-        return importFile(source, displayName, Kind.ROUTE, true, origin);
+        return importFile(source, displayName, Kind.ROUTE, true, origin, sync ? stravaRouteId : null, false);
+    }
+
+    ImportResult importDeviceFile(InputStream source, String name, Kind kind, LocalDate day) throws IOException {
+        if (kind == Kind.WORKOUT && (day == null || day.getYear() < 1 || day.getYear() > 9999)) {
+            throw new IOException("An S510 workout has an invalid date.");
+        }
+        List<LocalDate> days = kind == Kind.WORKOUT ? Collections.singletonList(day) : Collections.emptyList();
+        Origin origin = new Origin(Collections.emptyList(), null, null, "", true, days);
+        return importFile(source, name, kind, true, origin, null, false);
+    }
+
+    ImportResult importIntervalsWorkout(InputStream source, String name) throws IOException {
+        return importFile(source, name, Kind.WORKOUT, true, Origin.NONE, null, true);
     }
 
     /** Saves an original Intervals FIT activity and records its metadata separately. */
@@ -540,19 +855,30 @@ public final class LocalLibrary {
 
     private ImportResult importFile(InputStream source, String displayName, Kind expectedKind, boolean fitOrGpxOnly,
                                     Origin origin) throws IOException {
+        return importFile(source, displayName, expectedKind, fitOrGpxOnly, origin, null, false);
+    }
+
+    private ImportResult importFile(InputStream source, String displayName, Kind expectedKind, boolean fitOrGpxOnly,
+                                    Origin origin, String syncRouteId, boolean automaticWorkout) throws IOException {
+        boolean guardMirror = automaticWorkout || (origin.device && expectedKind != Kind.RIDE);
         synchronized (STORAGE_LOCK) {
             checkInterrupted();
             ensureDirectory();
+            if (syncRouteId != null && isStravaRouteExcluded(syncRouteId)) return null;
         }
         Path staging = Files.createTempDirectory(directory, ".import-");
         boolean published = false;
         try {
+            if (syncRouteId != null) Files.createFile(staging.resolve(STRAVA_SYNC_STAGE));
+            if (automaticWorkout) Files.createFile(staging.resolve(AUTOMATIC_WORKOUT_STAGE));
             MessageDigest digest = sha256();
             Path original = staging.resolve(ORIGINAL);
             long size = copy(source, original, digest);
             String id = hex(digest.digest());
             Path target = directory.resolve(id);
             synchronized (STORAGE_LOCK) {
+                if (syncRouteId != null && isStravaRouteExcluded(syncRouteId)) return null;
+                if (guardMirror && mirrorReplacementBlocked(expectedKind, id)) return null;
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                     return duplicate(target, expectedKind, fitOrGpxOnly, size, origin);
                 }
@@ -583,6 +909,8 @@ public final class LocalLibrary {
             directorySync.sync(staging);
             synchronized (STORAGE_LOCK) {
                 checkInterrupted();
+                if (syncRouteId != null && isStravaRouteExcluded(syncRouteId)) return null;
+                if (guardMirror && mirrorReplacementBlocked(expectedKind, id)) return null;
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                     return duplicate(target, expectedKind, fitOrGpxOnly, size, origin);
                 }
@@ -593,7 +921,7 @@ public final class LocalLibrary {
             return new ImportResult(entry, false);
         } finally {
             if (!published) {
-                // Only discard this call's unpublished copy. Committed originals are immutable.
+                // Only discard this call's unpublished copy.
                 discardStaging(staging);
             }
         }
@@ -625,8 +953,26 @@ public final class LocalLibrary {
             directorySync.sync(directory.getParent());
         }
         if (!RECOVERED_DIRECTORIES.contains(directory)) {
+            recoverDiscardedFiles(Kind.ROUTE);
+            recoverDiscardedFiles(Kind.WORKOUT);
             recoverStaging();
             RECOVERED_DIRECTORIES.add(directory);
+        }
+    }
+
+    private void recoverDiscardedFiles(Kind kind) throws IOException {
+        String prefix = discardedPrefix(kind);
+        File[] removed = directory.toFile().listFiles((parent, name) -> name.startsWith(prefix)
+                && ID.matcher(name.substring(prefix.length())).matches());
+        if (removed == null) throw new IOException("Could not check the local library for interrupted cleanup.");
+        for (File file : removed) {
+            checkInterrupted();
+            try {
+                directorySync.sync(directory);
+                eraseDiscardedFile(file.toPath(), file.getName().substring(prefix.length()), kind);
+            } catch (IOException unavailable) {
+                // An unreadable or unrelated folder does not block access to the library.
+            }
         }
     }
 
@@ -664,7 +1010,18 @@ public final class LocalLibrary {
                 // Preserve both files when a supposedly complete stage cannot be read.
                 continue;
             }
+            if (Files.isRegularFile(stage.resolve(STRAVA_SYNC_STAGE), LinkOption.NOFOLLOW_LINKS)
+                    && recovered.kind == Kind.ROUTE && recovered.stravaRouteIds.stream().anyMatch(this::isStravaRouteExcluded)) {
+                discardStaging(stage);
+                continue;
+            }
             String id = hashOriginal(original);
+            if (recovered.kind != Kind.RIDE && (recovered.deviceSource
+                    || Files.isRegularFile(stage.resolve(AUTOMATIC_WORKOUT_STAGE), LinkOption.NOFOLLOW_LINKS))
+                    && mirrorReplacementBlocked(recovered.kind, id)) {
+                discardStaging(stage);
+                continue;
+            }
             String expectedId = readyMissing ? "" : new String(Files.readAllBytes(ready), StandardCharsets.US_ASCII);
             if (!(id.equals(expectedId) || (expectedId.length() < 64 && id.startsWith(expectedId)))) {
                 continue;
@@ -955,11 +1312,24 @@ public final class LocalLibrary {
             String ride = input.readUTF();
             LocalDate day = ride.isEmpty() ? null : LocalDate.ofEpochDay(input.readLong());
             String title = ride.isEmpty() ? "" : input.readUTF();
-            if ((!ride.isEmpty() && (!IntervalsIntegration.validRideId(ride) || day.getYear() < 1 || day.getYear() > 9999))
-                    || input.read() != -1) {
+            if (!ride.isEmpty() && (!IntervalsIntegration.validRideId(ride) || day.getYear() < 1 || day.getYear() > 9999)) {
                 throw new IOException("A local original has invalid activity metadata.");
             }
-            return new Origin(routes, ride.isEmpty() ? null : ride, day, title);
+            int extension = input.read();
+            if (extension == -1) return new Origin(routes, ride.isEmpty() ? null : ride, day, title);
+            if (extension != 1 && extension != 2) throw new IOException("A local original has an unknown origin extension.");
+            int daysCount = input.readUnsignedShort();
+            if (daysCount > MAX_DEVICE_WORKOUT_DAYS) throw new IOException("Too many S510 workout dates.");
+            List<LocalDate> days = new ArrayList<>(daysCount);
+            for (int i = 0; i < daysCount; i++) {
+                LocalDate workoutDay = LocalDate.ofEpochDay(input.readLong());
+                if (workoutDay.getYear() < 1 || workoutDay.getYear() > 9999 || days.contains(workoutDay)) {
+                    throw new IOException("A local S510 workout has an invalid date.");
+                }
+                days.add(workoutDay);
+            }
+            if (input.read() != -1) throw new IOException("A local original has trailing origin metadata.");
+            return new Origin(routes, ride.isEmpty() ? null : ride, day, title, extension == 1, days);
         } catch (DateTimeException exception) {
             throw new IOException("A local original has an invalid recorded date.", exception);
         }
@@ -974,6 +1344,11 @@ public final class LocalLibrary {
         if (origin.rideId != null) {
             output.writeLong(origin.recordedDay.toEpochDay());
             output.writeUTF(origin.rideTitle);
+        }
+        if (origin.device || !origin.deviceWorkoutDays.isEmpty()) {
+            output.writeByte(origin.device ? 1 : 2);
+            output.writeShort(origin.deviceWorkoutDays.size());
+            for (LocalDate day : origin.deviceWorkoutDays) output.writeLong(day.toEpochDay());
         }
     }
 
@@ -1069,6 +1444,8 @@ public final class LocalLibrary {
     private static void discardStaging(Path directory) {
         try {
             Files.deleteIfExists(directory.resolve(READY));
+            Files.deleteIfExists(directory.resolve(STRAVA_SYNC_STAGE));
+            Files.deleteIfExists(directory.resolve(AUTOMATIC_WORKOUT_STAGE));
             Files.deleteIfExists(directory.resolve(ORIGIN_METADATA));
             Files.deleteIfExists(directory.resolve(METADATA));
             Files.deleteIfExists(directory.resolve(ORIGINAL));

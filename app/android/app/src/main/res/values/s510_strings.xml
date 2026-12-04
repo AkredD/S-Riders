@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s510_title">Rider S510</string>
+    <string name="s510_sync">Sync with S510</string>
+    <string name="s510_disconnected">Connect your bike computer</string>
+    <string name="s510_pair_hint">Open Phone → Pair on the S510 and scan here. File transfer needs compatible S-Riders firmware.</string>
+    <string name="s510_scan">Find S510</string>
+    <string name="s510_scanning">Looking for nearby S510 devices…</string>
+    <string name="s510_nearby">Bike computers</string>
+    <string name="s510_no_device">No S510 found. Open its pairing screen and scan again.</string>
+    <string name="s510_paired">Paired · tap to connect</string>
+    <string name="s510_pair">Tap to pair</string>
+    <string name="s510_connecting">Connecting to the S510…</string>
+    <string name="s510_connected">Connected over Bluetooth</string>
+    <string name="s510_disconnect">Disconnect</string>
+    <string name="s510_no_bluetooth">This phone does not support Bluetooth LE.</string>
+    <string name="s510_bluetooth_off">Turn on Bluetooth to connect the S510.</string>
+    <string name="s510_permission">Allow Nearby devices in Android app settings to use Bluetooth. Android 11 and older use the Location permission for scanning.</string>
+    <string name="s510_connection_lost">The Bluetooth connection was lost. S-Riders will reconnect.</string>
+    <string name="s510_connect_error">Could not establish the S510 file connection. Check the pairing screen and compatible firmware.</string>
+    <string name="s510_retry">The file operation failed. S-Riders will try again.</string>
+    <string name="s510_busy">Sync will resume when the S510 finishes recording or saving.</string>
+    <string name="s510_read_only">The S510 firmware is running in read-only mode.</string>
+    <string name="s510_full">No room for more files on S510</string>
+    <string name="s510_stale">The S510 library changed. S-Riders will refresh it.</string>
+    <string name="s510_unsupported">This file cannot be transferred in a format supported by the S510.</string>
+    <string name="s510_conflict">The S510 already has a different file with that name.</string>
+    <string name="s510_waiting_device">Waiting for the Rider S510</string>
+    <string name="s510_auto_hint">Routes, workouts and rides sync automatically while S-Riders is open.</string>
+    <string name="s510_auto_syncing">Synchronizing the library…</string>
+    <string name="s510_sync_result">Sent %1$d · Imported %2$d · Removed %3$d · Pending %4$d</string>
+    <string name="s510_sync_progress">%1$s · %2$d of %3$d checked</string>
+    <string name="s510_on_device">On S510</string>
+    <string name="s510_not_synced">Not synced to S510</string>
+    <string name="s510_pending_sync">Awaiting S510 sync</string>
+</resources>

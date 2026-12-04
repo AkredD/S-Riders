@@ -81,8 +81,6 @@
     <string name="storage_count">Files imported</string>
     <string name="storage_archived">Files archived</string>
     <string name="devices">Devices</string>
-    <string name="device_status">No compatible S510 connected</string>
-    <string name="devices_body">S510 sync is unavailable in this build. You can use your library and ride plan on this phone.</string>
     <string name="integrations">Integrations</string>
     <string name="strava">Strava</string>
     <string name="strava_body">Connect your account to keep your Strava routes available in S-Riders.</string>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_manage">Gestionar</string>
+    <string name="route_manage_title">Gestionar rutas</string>
+    <string name="workout_manage_title">Gestionar entrenos</string>
+    <string name="route_manage_saved">Guardadas</string>
+    <string name="route_manage_archived">Archivadas</string>
+    <string name="route_manage_no_archived">No hay rutas archivadas</string>
+    <string name="workout_manage_no_archived">No hay entrenos archivados</string>
+    <string name="route_manage_all">Seleccionar todas</string>
+    <string name="route_manage_clear">Quitar selección</string>
+    <string name="route_manage_selected">En la selección %1$d</string>
+    <string name="route_manage_restore">Restaurar</string>
+    <string name="route_manage_delete">Eliminar</string>
+    <string name="route_manage_delete_title">¿Eliminar del teléfono?</string>
+    <plurals name="route_manage_delete_confirm">
+        <item quantity="one">Elimina definitivamente %1$d ruta de este teléfono. La sincronización también elimina las copias del S510. Para volver a añadir una ruta de Strava, pega su enlace.</item>
+        <item quantity="other">Elimina definitivamente %1$d rutas de este teléfono. La sincronización también elimina las copias del S510. Para volver a añadir una ruta de Strava, pega su enlace.</item>
+    </plurals>
+    <plurals name="workout_manage_delete_confirm">
+        <item quantity="one">Elimina definitivamente %1$d entreno de este teléfono. La sincronización también elimina las copias del S510.</item>
+        <item quantity="other">Elimina definitivamente %1$d entrenos de este teléfono. La sincronización también elimina las copias del S510.</item>
+    </plurals>
+    <string name="route_bulk_archived">Se archivaron %1$d en este teléfono</string>
+    <string name="route_bulk_restored">Se restauraron %1$d</string>
+    <string name="route_bulk_deleted">Se eliminaron %1$d de este teléfono</string>
+    <string name="route_bulk_partial">Se modificaron %1$d de %2$d archivos. Comprueba la selección e inténtalo de nuevo.</string>
+    <string name="strava_sync_with_excluded">Añadidas %1$d · Ya guardadas %2$d · Excluidas %4$d · Errores %3$d</string>
+</resources>
