@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import io.sriders.bridge.FilesClient;
 
@@ -248,17 +249,44 @@ final class S510SyncController {
         worker.execute(() -> {
             if (token != epoch) return;
             try {
-                S510Mirror.Result result = mirror.sync(link, device, (folder, done, total) -> {
-                    if (total == 0 || (done > 4 && done != total && done % 8 != 0)) return;
-                    main.post(() -> {
-                        if (token != epoch || suspended) return;
-                        int label = switch (folder) {
+                S510Mirror.Result result = mirror.sync(link, device, new S510Mirror.Progress() {
+                    private long lastUpdate;
+
+                    @Override public void catalogue(S510DeviceLink.Folder folder, int received) {
+                        if (received == 0) publish(R.string.s510_sync_catalogue, folder);
+                        else if (SystemClock.elapsedRealtime() - lastUpdate >= 250) {
+                            publish(R.string.s510_sync_catalogue_progress, folder, received);
+                        }
+                    }
+
+                    @Override public void update(S510DeviceLink.Folder folder, int done, int total) {
+                        if (total == 0) return;
+                        if (done == 0 || done == total || SystemClock.elapsedRealtime() - lastUpdate >= 250) {
+                            publish(R.string.s510_sync_progress, folder, done, total);
+                        }
+                    }
+
+                    @Override public void download(S510DeviceLink.Folder folder, int file, int files, int bytes, int totalBytes) {
+                        if (bytes == 0 || bytes == totalBytes || SystemClock.elapsedRealtime() - lastUpdate >= 250) {
+                            int totalKiB = (totalBytes + 1023) / 1024;
+                            int readKiB = bytes == totalBytes ? totalKiB : bytes / 1024;
+                            publish(R.string.s510_sync_download, folder, file, files, readKiB, totalKiB);
+                        }
+                    }
+
+                    private void publish(int message, S510DeviceLink.Folder folder, Object... values) {
+                        lastUpdate = SystemClock.elapsedRealtime();
+                        Object[] args = new Object[values.length + 1];
+                        args[0] = switch (folder) {
                             case ROUTES -> R.string.tab_routes;
                             case WORKOUTS -> R.string.tab_workouts;
                             case RIDES -> R.string.tab_rides;
                         };
-                        show(R.string.s510_sync_progress, false, label, done, total);
-                    });
+                        System.arraycopy(values, 0, args, 1, values.length);
+                        main.post(() -> {
+                            if (token == epoch && !suspended) show(message, false, args);
+                        });
+                    }
                 });
                 main.post(() -> {
                     if (token == epoch) {
@@ -301,6 +329,7 @@ final class S510SyncController {
     }
 
     private int errorLabel(Exception error) {
+        if (error instanceof S510Mirror.CatalogueChangedException) return R.string.s510_stale;
         if (error instanceof FilesClient.StatusException status) {
             return switch (status.status) {
                 case BUSY -> R.string.s510_busy;

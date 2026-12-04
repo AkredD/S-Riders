@@ -99,7 +99,9 @@ public final class S510Activity extends Activity {
             ui.gap(content, 12);
             LinearLayout status = ui.panel();
             Object[] arguments = notice.arguments();
-            if (notice.text() == R.string.s510_sync_progress) {
+            if (notice.text() == R.string.s510_sync_progress || notice.text() == R.string.s510_sync_catalogue
+                    || notice.text() == R.string.s510_sync_catalogue_progress
+                    || notice.text() == R.string.s510_sync_download) {
                 arguments = arguments.clone();
                 arguments[0] = getText((Integer) arguments[0]);
             }

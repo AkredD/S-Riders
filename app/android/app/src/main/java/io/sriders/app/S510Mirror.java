@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 import io.sriders.app.LocalLibrary.Entry;
 import io.sriders.app.LocalLibrary.Kind;
@@ -41,10 +42,16 @@ final class S510Mirror {
     interface Progress {
         /** Called on the sync worker as each folder is read or its phone files are sent. */
         void update(Folder folder, int completed, int total);
+        default void catalogue(Folder folder, int received) {}
+        default void download(Folder folder, int file, int files, int bytes, int totalBytes) {}
     }
 
     private static final Progress NO_PROGRESS = (folder, completed, total) -> {};
-    record Item(Folder folder, String key, String slot, LocalDate day, RemoteFile wire) {}
+    record Item(Folder folder, String key, String slot, LocalDate day, RemoteFile wire, String digest) {
+        Item(Folder folder, String key, String slot, LocalDate day, RemoteFile wire) {
+            this(folder, key, slot, day, wire, null);
+        }
+    }
     private record Content(Kind kind, String digest) {}
     private record Target(Content content, LocalDate day) {}
     private record Receipt(String digest, String original, LocalDate verified) {}
@@ -58,8 +65,17 @@ final class S510Mirror {
 
     interface Unit {
         List<Item> list(Folder folder) throws IOException;
+        default List<Item> list(Folder folder, IntConsumer progressed) throws IOException {
+            return list(folder);
+        }
         byte[] read(Item item) throws IOException;
+        default byte[] read(Item item, IntConsumer progressed) throws IOException {
+            return read(item);
+        }
         boolean generatedWorkoutName(Item item, byte[] bytes);
+        default boolean generatedWorkoutName(Item item, Entry original) throws IOException {
+            return false;
+        }
         LocalLibrary.ImportResult receive(Item item, byte[] bytes) throws IOException;
         boolean delete(Item item, String sha, S510DeviceLink.Decision decision) throws IOException;
         String digest(Entry entry) throws IOException;
@@ -102,15 +118,22 @@ final class S510Mirror {
             }
         };
         Unit unit = new Unit() {
-            public List<Item> list(Folder folder) throws IOException {
+            public List<Item> list(Folder folder) throws IOException { return list(folder, ignored -> {}); }
+            public List<Item> list(Folder folder, IntConsumer progressed) throws IOException {
                 List<Item> items = new ArrayList<>();
-                for (RemoteFile file : link.list(folder)) {
-                    items.add(new Item(folder, file.mirrorKey(), file.slot(), file.day(), file));
+                for (RemoteFile file : link.list(folder, progressed)) {
+                    items.add(new Item(folder, file.mirrorKey(), file.slot(), file.day(), file, file.sha256()));
                 }
                 return items;
             }
-            public byte[] read(Item item) throws IOException { return link.mirrorRead(item.wire); }
+            public byte[] read(Item item) throws IOException { return read(item, ignored -> {}); }
+            public byte[] read(Item item, IntConsumer progressed) throws IOException {
+                return link.mirrorRead(item.wire, progressed);
+            }
             public boolean generatedWorkoutName(Item item, byte[] bytes) { return item.wire.generatedWorkoutName(bytes); }
+            public boolean generatedWorkoutName(Item item, Entry original) throws IOException {
+                return link.generatedWorkoutName(item.wire, original);
+            }
             public LocalLibrary.ImportResult receive(Item item, byte[] bytes) throws IOException {
                 return link.mirrorReceive(item.wire, bytes);
             }
@@ -205,7 +228,8 @@ final class S510Mirror {
 
         boolean scan(Folder folder) throws IOException {
             boolean complete = true;
-            List<Item> items = new ArrayList<>(unit.list(folder));
+            progress.catalogue(folder, 0);
+            List<Item> items = new ArrayList<>(unit.list(folder, received -> progress.catalogue(folder, received)));
             // Directory keys are ordinals. Higher slots can disappear without shifting lower ones.
             items.sort(Comparator.comparing(Item::slot).reversed());
             progress.update(folder, 0, items.size());
@@ -213,7 +237,7 @@ final class S510Mirror {
             for (Item item : items) {
                 LocalLibrary.checkInterrupted();
                 try {
-                    reconcile(item);
+                    reconcile(item, processed + 1, items.size());
                 } catch (IOException problem) {
                     complete = false;
                     pending(item.folder + ":" + item.key, problem);
@@ -283,7 +307,7 @@ final class S510Mirror {
             return today;
         }
 
-        void reconcile(Item item) throws IOException {
+        void reconcile(Item item, int file, int files) throws IOException {
             String row = "row/" + item.folder + "/" + item.key;
             Receipt known = receipt(journal.get(row));
             boolean ride = item.folder == Folder.RIDES;
@@ -292,18 +316,21 @@ final class S510Mirror {
             // with another file of the same name/length, so periodically verify the full bytes.
             Entry cached = known == null ? null : originals.get(known.original);
             boolean ownedWorkout = known != null && item.folder == Folder.WORKOUTS && outgoing(kind, known.digest, item.day);
-            if (!ownedWorkout && known != null && cached != null && (ride || (!cached.archived && today.equals(known.verified)))) {
+            if (item.digest == null && !ownedWorkout && known != null && cached != null
+                    && (ride || (!cached.archived && today.equals(known.verified)))) {
                 if (ride) return;
                 if (active.containsKey(new Content(kind, known.digest)) && matchesSchedule(cached, item)) {
                     markPresent(cached, item.day);
                     return;
                 }
             }
-            byte[] bytes = unit.read(item);
-            String sha = sha256(bytes);
+            byte[] bytes = item.digest == null ? read(item, file, files) : null;
+            String sha = bytes == null ? item.digest : sha256(bytes);
             Content content = new Content(kind, sha);
             Entry local = active.get(content);
-            boolean generated = item.folder == Folder.WORKOUTS && unit.generatedWorkoutName(item, bytes);
+            boolean generated = item.folder == Folder.WORKOUTS && (bytes != null
+                    ? unit.generatedWorkoutName(item, bytes)
+                    : local != null && outgoing(kind, sha, item.day) && unit.generatedWorkoutName(item, local));
             if (generated) observeWorkout(item, sha);
             if (!ride && local != null && matchesSchedule(local, item)) {
                 markPresent(local, item.day);
@@ -332,6 +359,12 @@ final class S510Mirror {
                 return;
             }
 
+            if (bytes == null) {
+                bytes = read(item, file, files);
+                if (!sha.equals(sha256(bytes))) {
+                    throw new CatalogueChangedException();
+                }
+            }
             LocalLibrary.ImportResult result = unit.receive(item, bytes);
             if (result == null) {
                 // The phone archived/deleted this content during the read.
@@ -347,6 +380,13 @@ final class S510Mirror {
                 markPresent(received, item.day);
             }
             remember(row, sha, received.id);
+        }
+
+        byte[] read(Item item, int file, int files) throws IOException {
+            if (item.wire == null) return unit.read(item);
+            int totalBytes = item.wire.sizeBytes();
+            progress.download(item.folder, file, files, 0, totalBytes);
+            return unit.read(item, bytes -> progress.download(item.folder, file, files, bytes, totalBytes));
         }
 
         boolean matchesSchedule(Entry entry, Item item) {
@@ -432,10 +472,15 @@ final class S510Mirror {
         }
 
         void pending(String id, IOException problem) throws IOException {
-            if (problem instanceof FilesClient.BusyException || problem instanceof InterruptedIOException
+            if (problem instanceof CatalogueChangedException || problem instanceof FilesClient.BusyException
+                    || problem instanceof InterruptedIOException
                     || problem instanceof GattFilesTransport.DisconnectedException || !unit.connected()) throw problem;
             failed.add(id);
         }
+    }
+
+    static final class CatalogueChangedException extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     private static String outKey(Kind kind, String digest, LocalDate day) {

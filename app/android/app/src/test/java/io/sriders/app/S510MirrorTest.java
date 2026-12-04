@@ -35,12 +35,45 @@ public final class S510MirrorTest {
             lostAck(new LocalLibrary(temp.resolve("lost-ack"), ignored -> {}));
             expiredOwnership(new LocalLibrary(temp.resolve("workout-replacements"), ignored -> {}));
             externalFilename(new LocalLibrary(temp.resolve("workout-names"), ignored -> {}));
+            hashCatalogue(new LocalLibrary(temp.resolve("hash-catalogue"), ignored -> {}));
             System.out.println("S510MirrorTest PASS");
         } finally {
             try (java.util.stream.Stream<Path> files = Files.walk(temp)) {
                 for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(file);
             }
         }
+    }
+
+    private static void hashCatalogue(LocalLibrary library) throws Exception {
+        Device unit = new Device(library);
+        unit.hashed = true;
+        MemoryJournal journal = new MemoryJournal();
+        for (int i = 1; i <= 51; i++) {
+            byte[] course = gpx("Course " + i);
+            library.importFile(stream(course), "course.gpx", Kind.ROUTE);
+            unit.add(Folder.ROUTES, null, course);
+        }
+        byte[] fit = LocalLibraryTest.fit(5, false, 14);
+        Entry workout = library.importFile(stream(fit), "plan.fit", Kind.WORKOUT).entry;
+        library.recordScheduledWorkout(51, DAY, "Plan", workout.id);
+        require(S510Mirror.sync(library, unit, journal, DAY).sent() == 1, "only new workout uploads");
+        require(unit.fileReads == 0, "51 known routes require no READ");
+        require(S510Mirror.sync(library, unit, journal.restart(), DAY.plusDays(1)).sent() == 0, "known hashes skip uploads");
+        require(unit.fileReads == 0 && !journal.workoutReceipts().isEmpty(), "known owned workout keeps its receipt without READ");
+
+        Item changed = unit.add(Folder.ROUTES, null, gpx("Unknown course"));
+        unit.nextListedDigest = S510Mirror.sha256(gpx("Stale catalogue"));
+        try {
+            S510Mirror.sync(library, unit, journal, DAY);
+            throw new AssertionError("different bytes must invalidate a hashed catalogue");
+        } catch (S510Mirror.CatalogueChangedException expected) {
+            require(unit.fileReads == 1 && library.find(S510Mirror.sha256(unit.rows.get(changed))) == null, "stale file not imported");
+        }
+        require(S510Mirror.sync(library, unit, journal, DAY).imported() == 1 && unit.fileReads == 2, "only changed file downloaded");
+        library.setRouteArchived(S510Mirror.sha256(unit.rows.get(changed)), true);
+        require(S510Mirror.sync(library, unit, journal, DAY).removed() == 1, "archive removes only matched file");
+        require(unit.fileReads == 2 && unit.deleteReads == 1 && unit.count(Folder.ROUTES) == 51,
+                "deletion performs a fresh read without a redundant preliminary download");
     }
 
     private static void lifecycle(LocalLibrary library) throws Exception {
@@ -194,6 +227,10 @@ public final class S510MirrorTest {
         final java.util.Set<Item> foreignNames = new java.util.HashSet<>();
         int next;
         int rideReads;
+        int fileReads;
+        int deleteReads;
+        boolean hashed;
+        String nextListedDigest;
         boolean failDeleteOnce;
         boolean disconnectAfterSaving;
         boolean unreadableWorkoutOnce;
@@ -209,15 +246,29 @@ public final class S510MirrorTest {
 
         public List<Item> list(Folder folder) {
             List<Item> result = new ArrayList<>();
-            for (Item row : rows.keySet()) if (row.folder() == folder) result.add(row);
+            for (Item row : rows.keySet()) {
+                if (row.folder() != folder) continue;
+                if (!hashed || folder == Folder.RIDES) {
+                    result.add(row);
+                } else {
+                    String digest = S510Mirror.sha256(rows.get(row));
+                    if (nextListedDigest != null && row.key().equals(Integer.toString(next))) {
+                        digest = nextListedDigest;
+                        nextListedDigest = null;
+                    }
+                    result.add(new Item(row.folder(), row.key(), row.slot(), row.day(), null, digest));
+                }
+            }
             return result;
         }
         boolean hasDay(LocalDate day) { return rows.keySet().stream().anyMatch(item -> day.equals(item.day())); }
-        public boolean generatedWorkoutName(Item item, byte[] bytes) { return !foreignNames.contains(item); }
+        public boolean generatedWorkoutName(Item item, byte[] bytes) { return !foreignNames.contains(row(item)); }
+        public boolean generatedWorkoutName(Item item, Entry original) { return !foreignNames.contains(row(item)); }
+        private Item row(Item item) { return new Item(item.folder(), item.key(), item.slot(), item.day(), null); }
         int count(Folder folder) { return list(folder).size(); }
         LocalDate workoutDay() { return list(Folder.WORKOUTS).get(0).day(); }
         boolean contains(Folder folder, byte[] data) {
-            for (Item item : list(folder)) if (Arrays.equals(rows.get(item), data)) return true;
+            for (Item item : list(folder)) if (Arrays.equals(rows.get(row(item)), data)) return true;
             return false;
         }
         public byte[] read(Item item) throws IOException {
@@ -226,7 +277,8 @@ public final class S510MirrorTest {
                 throw new IOException("temporary read failure");
             }
             if (item.folder() == Folder.RIDES) rideReads++;
-            return rows.get(item);
+            else fileReads++;
+            return rows.get(row(item));
         }
         public LocalLibrary.ImportResult receive(Item item, byte[] bytes) throws IOException {
             return library.importDeviceFile(stream(bytes), "unit-file", item.folder().kind, item.day());
@@ -243,9 +295,10 @@ public final class S510MirrorTest {
                 }).list(FilesProtocol.Folder.COURSES);
                 throw new AssertionError("BUSY was not surfaced");
             }
-            require(S510Mirror.sha256(rows.get(item)).equals(digest), "remote DELETE requires matching bytes");
+            deleteReads++;
+            require(S510Mirror.sha256(rows.get(row(item))).equals(digest), "remote DELETE requires matching bytes");
             if (!decision.allowed()) return false;
-            rows.remove(item);
+            rows.remove(row(item));
             return true;
         }
         public String digest(Entry entry) throws IOException { return library.deviceEncodingDigest(entry); }
@@ -255,7 +308,7 @@ public final class S510MirrorTest {
                     ? S510FitCourse.encode(file, entry.sizeBytes, entry.title) : Files.readAllBytes(file);
             Folder folder = entry.kind == Kind.ROUTE ? Folder.ROUTES : Folder.WORKOUTS;
             for (Item row : list(folder)) {
-                if (java.util.Objects.equals(row.day(), day) && Arrays.equals(rows.get(row), bytes)) return false;
+                if (java.util.Objects.equals(row.day(), day) && Arrays.equals(rows.get(row(row)), bytes)) return false;
             }
             add(folder, day, bytes);
             if (disconnectAfterSaving) {

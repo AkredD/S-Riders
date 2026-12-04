@@ -25,11 +25,17 @@ public final class FilesProtocol {
     static final int WRITE_DATA = 0x07;
     static final int WRITE_END = 0x08;
     static final int DELETE = 0x09;
+    static final int LIST_WITH_HASHES = 0x0C;
     static final int CHUNK = 0x82;
     static final int END = 0x83;
     static final int ENTRY_IN = 0x84;
+    static final int DIGEST = 0x86;
+    static final int SHA256_BYTES = 32;
+    private static final int DIGEST_HEADER = 3;
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final Pattern COURSE_NAME = Pattern.compile("[A-Za-z0-9 _-]{1," + COURSE_NAME_MAX + "}");
     private static final Pattern DEVICE_NAME = Pattern.compile("CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]");
+    private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
     private static final int[] FIT_CRC = fitCrcTable();
 
     private FilesProtocol() {}
@@ -71,12 +77,37 @@ public final class FilesProtocol {
         public final String key;
         public final int check;
         public final int sizeBytes;
+        /** Lowercase SHA-256 of the entire file, or null in an ordinary catalogue. */
+        public final String sha256;
 
         Entry(Folder folder, String key, int check, int sizeBytes) {
+            this(folder, key, check, sizeBytes, null);
+        }
+
+        private Entry(Folder folder, String key, int check, int sizeBytes, String sha256) {
             this.folder = folder;
             this.key = key;
             this.check = check;
             this.sizeBytes = sizeBytes;
+            this.sha256 = sha256;
+        }
+
+        /** Returns the same row with the lowercase SHA-256 of its independently verified file bytes. */
+        public Entry withSha256(String value) {
+            if (value == null || !SHA256_HEX.matcher(value).matches()) {
+                throw new IllegalArgumentException("Expected a lowercase SHA-256 digest.");
+            }
+            return new Entry(folder, key, check, sizeBytes, value);
+        }
+
+        Entry withHash(byte[] digest) {
+            char[] hex = new char[SHA256_BYTES * 2];
+            for (int i = 0; i < SHA256_BYTES; i++) {
+                int value = unsigned(digest[i]);
+                hex[i * 2] = HEX[value >>> 4];
+                hex[i * 2 + 1] = HEX[value & 15];
+            }
+            return new Entry(folder, key, check, sizeBytes, new String(hex));
         }
     }
 
@@ -100,6 +131,13 @@ public final class FilesProtocol {
 
     static byte[] list(int sequence, Folder folder) {
         return new byte[]{(byte) LIST_IN, (byte) sequence, (byte) folder.wireValue};
+    }
+
+    static byte[] listWithHashes(int sequence, Folder folder) {
+        if (folder == Folder.ACTIVITIES) {
+            throw new IllegalArgumentException("S510 hash catalogues are only available for routes and workouts.");
+        }
+        return new byte[]{(byte) LIST_WITH_HASHES, (byte) sequence, (byte) folder.wireValue};
     }
 
     static byte[] read(int sequence, Entry entry, int offset) {
@@ -220,6 +258,16 @@ public final class FilesProtocol {
             throw new ProtocolException("S510 listed a file with an invalid size: " + length + " bytes.");
         }
         return new Entry(folder, new String(frame, 3, keyLength, StandardCharsets.US_ASCII), check, (int) length);
+    }
+
+    static int copyDigest(byte[] frame, byte[] digest, int offset) throws ProtocolException {
+        int length = Math.min(DEFAULT_CONTROL_BYTES - DIGEST_HEADER, SHA256_BYTES - offset);
+        if (unsigned(frame[0]) != DIGEST || frame.length != DIGEST_HEADER + length
+                || unsigned(frame[2]) != offset) {
+            throw new ProtocolException("S510 catalogue digest chunk is missing, out of order or the wrong length.");
+        }
+        System.arraycopy(frame, DIGEST_HEADER, digest, offset, length);
+        return offset + length;
     }
 
     static End end(byte[] frame) throws ProtocolException {

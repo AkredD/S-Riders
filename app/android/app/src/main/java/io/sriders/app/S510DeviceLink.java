@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.IntConsumer;
 import java.util.zip.CRC32;
 
 /** Foreground discovery and serialized transactions against one explicitly chosen bike computer. */
@@ -98,6 +100,10 @@ final class S510DeviceLink implements AutoCloseable {
 
         String mirrorKey() {
             return folder.name() + ":" + wire.key + ":" + wire.check + ":" + wire.sizeBytes;
+        }
+
+        String sha256() {
+            return wire.sha256;
         }
 
         boolean generatedWorkoutName(byte[] verifiedFit) {
@@ -270,12 +276,24 @@ final class S510DeviceLink implements AutoCloseable {
         stop(true);
     }
 
-    List<RemoteFile> list(Folder folder) throws IOException {
+    List<RemoteFile> list(Folder folder, IntConsumer progressed) throws IOException {
         lockOperations();
         try {
             Session session = connectedSession();
             List<RemoteFile> result = new ArrayList<>();
-            for (FilesProtocol.Entry entry : session.files.list(folder.wire)) {
+            session.hashCatalogues.remove(folder);
+            List<FilesProtocol.Entry> entries = null;
+            if (folder != Folder.RIDES && !session.legacyCatalogue) {
+                try {
+                    entries = session.files.listWithHashes(folder.wire, progressed);
+                    session.hashCatalogues.put(folder, new ArrayList<>(entries));
+                } catch (FilesClient.StatusException rejected) {
+                    if (rejected.status != FilesProtocol.Status.BAD_REQUEST || rejected.count != 0) throw rejected;
+                    session.legacyCatalogue = true;
+                }
+            }
+            if (entries == null) entries = session.files.list(folder.wire);
+            for (FilesProtocol.Entry entry : entries) {
                 result.add(new RemoteFile(session, folder, entry));
             }
             requireSame(session);
@@ -296,10 +314,8 @@ final class S510DeviceLink implements AutoCloseable {
             File source = library.originalFile(current.id);
             if (source == null) throw failure(Reason.FILE_UNSUPPORTED, "The selected file is no longer available.");
             boolean workout = current.kind == LocalLibrary.Kind.WORKOUT;
-            byte[] fit = current.format == LocalLibrary.Format.FIT
-                    ? readBounded(source, workout ? FilesProtocol.MAX_WORKOUT_BYTES : FilesProtocol.MAX_COURSE_BYTES)
-                    : LocalLibrary.convertForS510(current, source.toPath());
-            boolean saved = workout ? sendWorkout(session.files, day, fit) : sendCourse(session.files, current, fit);
+            byte[] fit = outgoingFile(current, source, workout);
+            boolean saved = workout ? sendWorkout(session, day, fit) : sendCourse(session, current, fit);
             requireSame(session);
             return saved;
         } finally {
@@ -307,11 +323,23 @@ final class S510DeviceLink implements AutoCloseable {
         }
     }
 
-    byte[] mirrorRead(RemoteFile file) throws IOException {
+    boolean generatedWorkoutName(RemoteFile file, LocalLibrary.Entry entry) throws IOException {
+        File source = library.originalFile(entry.id);
+        if (source == null) throw failure(Reason.STALE_CATALOGUE, "The workout was removed during synchronization.");
+        return file.generatedWorkoutName(outgoingFile(entry, source, true));
+    }
+
+    private static byte[] outgoingFile(LocalLibrary.Entry entry, File source, boolean workout) throws IOException {
+        return entry.format == LocalLibrary.Format.FIT
+                ? readBounded(source, workout ? FilesProtocol.MAX_WORKOUT_BYTES : FilesProtocol.MAX_COURSE_BYTES)
+                : LocalLibrary.convertForS510(entry, source.toPath());
+    }
+
+    byte[] mirrorRead(RemoteFile file, IntConsumer progressed) throws IOException {
         lockOperations();
         try {
             Session session = linkedSession(file);
-            byte[] data = readWithReconnect(session, file.wire);
+            byte[] data = readWithReconnect(session, file.wire, progressed);
             requireSame(session);
             return data;
         } finally {
@@ -363,6 +391,8 @@ final class S510DeviceLink implements AutoCloseable {
         if (!decision.allowed()) return false;
         requireSame(session);
         session.files.deleteFile(target);
+        List<FilesProtocol.Entry> snapshot = session.hashCatalogues.get(file.folder());
+        if (snapshot != null) snapshot.removeIf(entry -> entry.key.equals(target.key));
         for (FilesProtocol.Entry entry : session.files.list(file.folder().wire)) {
             if (sameFolderSignature(entry, target)) {
                 throw failure(Reason.STALE_CATALOGUE, "The deletion could not be verified. Reload S510 files.");
@@ -389,10 +419,13 @@ final class S510DeviceLink implements AutoCloseable {
         return text.toString();
     }
 
-    private static boolean sendCourse(FilesClient client, LocalLibrary.Entry course, byte[] fit) throws IOException {
-        List<FilesProtocol.Entry> existing = client.list(FilesProtocol.Folder.COURSES);
+    private static boolean sendCourse(Session session, LocalLibrary.Entry course, byte[] fit) throws IOException {
+        FilesClient client = session.files;
+        List<FilesProtocol.Entry> verified = session.hashCatalogues.get(Folder.ROUTES);
+        List<FilesProtocol.Entry> existing = verified == null ? client.list(FilesProtocol.Folder.COURSES) : verified;
+        String hash = verified == null ? null : hex(digest(fit));
         for (FilesProtocol.Entry entry : existing) {
-            if (entry.sizeBytes == fit.length && Arrays.equals(fit, client.read(entry))) return false;
+            if (entry.sizeBytes == fit.length && matchesContent(client, entry, fit, hash)) return false;
         }
         String cleaned = S510FitCourse.asciiName(course.title).replaceAll("[^A-Za-z0-9]", "");
         String prefix = (cleaned + "RT").substring(0, 2).toUpperCase(Locale.ROOT);
@@ -406,25 +439,36 @@ final class S510DeviceLink implements AutoCloseable {
                 }
             }
             if (!occupied) {
-                client.writeCourse(name, fit);
+                FilesProtocol.Entry newEntry = client.writeCourse(name, fit);
+                if (verified != null) verified.add(newEntry.withSha256(hash));
                 return true;
             }
         }
         throw failure(Reason.NAME_COLLISION, "No unique S510 route name was available.");
     }
 
-    private static boolean sendWorkout(FilesClient client, LocalDate day, byte[] fit) throws IOException {
+    private static boolean sendWorkout(Session session, LocalDate day, byte[] fit) throws IOException {
         if (day == null || day.getYear() < 1 || day.getYear() > 9999) {
             throw failure(Reason.FILE_UNSUPPORTED, "Choose a valid date for the S510 workout.");
         }
+        FilesClient client = session.files;
+        List<FilesProtocol.Entry> verified = session.hashCatalogues.get(Folder.WORKOUTS);
+        List<FilesProtocol.Entry> existing = verified == null ? client.list(FilesProtocol.Folder.WORKOUTS) : verified;
         int check = workoutNameCheck(fit);
         String date = day.format(DateTimeFormatter.BASIC_ISO_DATE);
-        for (FilesProtocol.Entry entry : client.list(FilesProtocol.Folder.WORKOUTS)) {
-            if (entry.key.startsWith(date) && entry.check == check && entry.sizeBytes == fit.length
-                    && Arrays.equals(fit, client.read(entry))) return false;
+        String hash = verified == null ? null : hex(digest(fit));
+        for (FilesProtocol.Entry entry : existing) {
+            if (entry.key.startsWith(date) && entry.sizeBytes == fit.length
+                    && (hash != null || entry.check == check) && matchesContent(client, entry, fit, hash)) return false;
         }
-        client.writeWorkout(day, fit);
+        FilesProtocol.Entry newEntry = client.writeWorkout(day, fit);
+        if (verified != null) verified.add(newEntry.withSha256(hash));
         return true;
+    }
+
+    private static boolean matchesContent(FilesClient client, FilesProtocol.Entry entry, byte[] fit, String hash)
+            throws IOException {
+        return hash != null ? hash.equals(entry.sha256) : Arrays.equals(fit, client.read(entry));
     }
 
     private static int workoutNameCheck(byte[] fit) {
@@ -433,18 +477,19 @@ final class S510DeviceLink implements AutoCloseable {
         return FilesProtocol.nameCheck(String.format(Locale.ROOT, "%08X.fit", crc.getValue()), fit.length);
     }
 
-    private byte[] readWithReconnect(Session session, FilesProtocol.Entry entry) throws IOException {
+    private byte[] readWithReconnect(Session session, FilesProtocol.Entry entry, IntConsumer progressed) throws IOException {
         FilesClient.Download download = session.files.startRead(entry);
         try {
-            return session.files.read(download);
+            return session.files.read(download, progressed);
         } catch (GattFilesTransport.DisconnectedException | SocketTimeoutException first) {
             requireSame(session);
             if (Thread.currentThread().isInterrupted()) throw interrupted();
+            session.hashCatalogues.clear();
             session.transport.connectBonded(session.peer.device());
             requireSame(session);
             // A non-activity slot can change between links. Never resume against another catalogue row.
             sameEntry(session.files.list(entry.folder), entry, entry.folder != FilesProtocol.Folder.ACTIVITIES);
-            return session.files.read(download);
+            return session.files.read(download, progressed);
         }
     }
 
@@ -577,6 +622,8 @@ final class S510DeviceLink implements AutoCloseable {
     }
 
     private static final class Session {
+        final Map<Folder,List<FilesProtocol.Entry>> hashCatalogues = new EnumMap<>(Folder.class);
+        boolean legacyCatalogue;
         final Peer peer;
         final GattFilesTransport transport;
         final FilesClient files;

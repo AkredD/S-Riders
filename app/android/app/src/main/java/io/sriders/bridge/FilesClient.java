@@ -18,15 +18,19 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 import java.util.zip.CRC32;
 
 /** Blocking S510 file transfers for a worker thread. Connection lifecycle stays with the transport. */
 public final class FilesClient {
     private static final long SILENCE_MS = 5_000;
+    private static final long HASH_LIST_SILENCE_MS = 30_000;
     private static final long WRITE_END_SILENCE_MS = 30_000;
     private static final long MAX_RESPONSE_MS = 5 * 60_000;
+    private static final long MAX_HASH_LIST_RESPONSE_MS = 10 * 60_000;
     private static final int MAX_POLLS = 65_536;
     private static final int MAX_BATCH_FRAMES = FilesProtocol.MAX_ENTRIES + 1;
+    private static final int MAX_HASH_LIST_BATCH_FRAMES = 3 * FilesProtocol.MAX_ENTRIES + 1;
     private static final int MAX_READ_WINDOWS = FilesProtocol.MAX_RIDE_BYTES / 4096 + 1;
     private final FilesTransport transport;
     private final long silenceMillis;
@@ -84,25 +88,39 @@ public final class FilesClient {
 
     /** Lists a device folder and checks the end count before exposing the catalogue. */
     public synchronized List<Entry> list(Folder folder) throws IOException {
+        return list(folder, false, ignored -> {});
+    }
+
+    /** Lists routes or workouts with a SHA-256 per file. A device without this option returns BAD_REQUEST. */
+    public List<Entry> listWithHashes(Folder folder) throws IOException {
+        return listWithHashes(folder, ignored -> {});
+    }
+
+    /** Reports the number of complete hash catalogue rows received so far. */
+    public synchronized List<Entry> listWithHashes(Folder folder, IntConsumer progressed) throws IOException {
+        return list(folder, true, Objects.requireNonNull(progressed, "progressed"));
+    }
+
+    private List<Entry> list(Folder folder, boolean hashes, IntConsumer progressed) throws IOException {
         Objects.requireNonNull(folder, "folder");
-        List<Entry> entries = new ArrayList<>();
-        Set<String> keys = new HashSet<>();
-        FilesProtocol.End end = await(FilesProtocol.list(nextSequence(), folder), silenceMillis, -1, 0, frame -> {
-            if (FilesProtocol.unsigned(frame[0]) != FilesProtocol.ENTRY_IN) {
-                throw unexpected(frame);
-            }
-            if (entries.size() >= FilesProtocol.MAX_ENTRIES) {
-                throw new ProtocolException("S510 catalogue exceeds the supported number of entries.");
-            }
-            Entry entry = FilesProtocol.entry(frame, folder);
-            if (!keys.add(entry.key)) {
-                throw new ProtocolException("S510 catalogue repeated a file key.");
-            }
-            entries.add(entry);
+        int sequence = nextSequence();
+        byte[] command = hashes ? FilesProtocol.listWithHashes(sequence, folder) : FilesProtocol.list(sequence, folder);
+        Catalogue catalogue = new Catalogue(folder, hashes);
+        long idleMillis = hashes ? Math.max(silenceMillis, HASH_LIST_SILENCE_MS) : silenceMillis;
+        FilesProtocol.End end = await(command, idleMillis, -1, 0, frame -> {
+            int previous = catalogue.entries.size();
+            catalogue.receive(frame);
+            if (catalogue.entries.size() > previous) progressed.accept(catalogue.entries.size());
         });
-        requireCount(end, entries.size());
+        requireCount(end, catalogue.entries.size());
+        if (hashes && end.status == Status.BAD_REQUEST && (catalogue.pending != null || !catalogue.entries.isEmpty())) {
+            throw new ProtocolException("S510 declined the hash catalogue after sending entries.");
+        }
         requireOk(end);
-        return Collections.unmodifiableList(entries);
+        if (catalogue.pending != null) {
+            throw new ProtocolException("S510 ended a hash catalogue with an incomplete entry.");
+        }
+        return Collections.unmodifiableList(catalogue.entries);
     }
 
     /** Makes resumable state for an entry returned by a device catalogue. */
@@ -116,10 +134,20 @@ public final class FilesClient {
 
     /** Reads all remaining windows and returns a copy of the complete file. */
     public synchronized byte[] read(Download download) throws IOException {
-        while (!readNext(download)) {
-            // Each successful partial reply advances the confirmed offset.
-        }
+        return read(download, received -> {});
+    }
+
+    /** Reports the total confirmed bytes after each successful nonempty window. */
+    public synchronized byte[] read(Download download, IntConsumer progressed) throws IOException {
+        Objects.requireNonNull(download, "download");
+        Objects.requireNonNull(progressed, "progressed");
         synchronized (download) {
+            boolean complete;
+            do {
+                int previous = download.received;
+                complete = readNext(download);
+                if (download.received > previous) progressed.accept(download.received);
+            } while (!complete);
             return download.bytes.clone();
         }
     }
@@ -247,6 +275,9 @@ public final class FilesClient {
     private FilesProtocol.End await(byte[] command, long idleMillis, int dataSequence,
                                     int writeLength, FrameReceiver receiver) throws IOException {
         int activeSequence = FilesProtocol.unsigned(command[1]);
+        boolean hashList = FilesProtocol.unsigned(command[0]) == FilesProtocol.LIST_WITH_HASHES;
+        long maximumMillis = hashList ? MAX_HASH_LIST_RESPONSE_MS : MAX_RESPONSE_MS;
+        int maxBatchFrames = hashList ? MAX_HASH_LIST_BATCH_FRAMES : MAX_BATCH_FRAMES;
         checkInterrupted();
         long started = System.nanoTime();
         long lastFrame = started;
@@ -254,17 +285,22 @@ public final class FilesClient {
         for (int polls = 0; polls < MAX_POLLS; polls++) {
             checkInterrupted();
             long now = System.nanoTime();
-            if (elapsedMillis(started, now) >= MAX_RESPONSE_MS || elapsedMillis(lastFrame, now) >= idleMillis) {
+            if (elapsedMillis(started, now) >= maximumMillis || elapsedMillis(lastFrame, now) >= idleMillis) {
                 throw new SocketTimeoutException("Timed out waiting for the S510 file service.");
             }
             boolean progressed = false;
             FilesProtocol.End end = null;
-            for (byte[] frame : requireBatch(batch)) {
+            for (byte[] frame : requireBatch(batch, maxBatchFrames)) {
                 int seq = FilesProtocol.sequence(frame);
                 if (seq == dataSequence) {
                     dataRefusal(frame, writeLength);
                 }
                 if (seq != activeSequence) {
+                    // A new command can abort an unfinished previous command before sending its own reply.
+                    if (hashList && (FilesProtocol.unsigned(frame[0]) != FilesProtocol.END
+                            || FilesProtocol.end(frame).status != Status.BUSY)) {
+                        throw new ProtocolException("S510 hash catalogue has the wrong sequence number.");
+                    }
                     continue;
                 }
                 if (end != null) {
@@ -300,7 +336,11 @@ public final class FilesClient {
     }
 
     private static List<byte[]> requireBatch(List<byte[]> batch) throws ProtocolException {
-        if (batch == null || batch.size() > MAX_BATCH_FRAMES) {
+        return requireBatch(batch, MAX_BATCH_FRAMES);
+    }
+
+    private static List<byte[]> requireBatch(List<byte[]> batch, int maxBatchFrames) throws ProtocolException {
+        if (batch == null || batch.size() > maxBatchFrames) {
             throw new ProtocolException("S510 Data batch size is invalid.");
         }
         return batch;
@@ -380,6 +420,43 @@ public final class FilesClient {
     @FunctionalInterface
     private interface FrameReceiver {
         void accept(byte[] frame) throws IOException;
+    }
+
+    private static final class Catalogue {
+        final List<Entry> entries = new ArrayList<>();
+        private final Set<String> keys = new HashSet<>();
+        private final Folder folder;
+        private final byte[] digest;
+        private Entry pending;
+        private int digestOffset;
+
+        Catalogue(Folder folder, boolean hashes) {
+            this.folder = folder;
+            digest = hashes ? new byte[FilesProtocol.SHA256_BYTES] : null;
+        }
+
+        void receive(byte[] frame) throws ProtocolException {
+            if (pending != null) {
+                digestOffset = FilesProtocol.copyDigest(frame, digest, digestOffset);
+                if (digestOffset == digest.length) {
+                    entries.add(pending.withHash(digest));
+                    pending = null;
+                    digestOffset = 0;
+                }
+                return;
+            }
+            if (FilesProtocol.unsigned(frame[0]) != FilesProtocol.ENTRY_IN) throw unexpected(frame);
+            if (entries.size() >= FilesProtocol.MAX_ENTRIES) {
+                throw new ProtocolException("S510 catalogue exceeds the supported number of entries.");
+            }
+            Entry entry = FilesProtocol.entry(frame, folder);
+            if (!keys.add(entry.key)) throw new ProtocolException("S510 catalogue repeated a file key.");
+            if (digest == null) {
+                entries.add(entry);
+            } else {
+                pending = entry;
+            }
+        }
     }
 
     private static final class Window {
