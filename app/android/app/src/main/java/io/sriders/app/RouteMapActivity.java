@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -36,16 +35,11 @@ public final class RouteMapActivity extends Activity {
         MainActivity.fitSystemBars(getWindow(), root, ui.dark);
         root.requestApplyInsets();
 
-        LinearLayout header = ui.row();
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
-        header.addView(ui.action(getText(R.string.back), false, this::finish));
-        TextView title = ui.label(getText(R.string.route_map), 17, ui.text, true);
-        title.setSingleLine(true);
+        TextView title = ui.heading(getText(R.string.route_map), 18);
+        title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setPadding(ui.dp(12), 0, ui.dp(8), 0);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        title.setPaddingRelative(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10));
+        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         FrameLayout body = new FrameLayout(this);
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -74,10 +68,8 @@ public final class RouteMapActivity extends Activity {
                 title.setText(result.title);
                 body.removeView(status);
                 caption.setVisibility(View.VISIBLE);
-                CyclingRouteMap map = new CyclingRouteMap(ui, result, caption, true);
+                CyclingRouteMap map = new CyclingRouteMap(ui, result, caption, null);
                 body.addView(map, new FrameLayout.LayoutParams(-1, -1));
-                Button fit = ui.action(getText(R.string.route_map_fit), false, () -> map.fitRoute(true));
-                header.addView(fit);
             });
         });
     }

@@ -95,6 +95,15 @@ final class FileImport {
     }
 
     static Parsed parse(Path path, long size, String name) throws IOException {
+        return parse(path, size, name, null);
+    }
+
+    static WorkoutProfile workoutProfile(Path path, long size, String name) throws IOException {
+        WorkoutProfile.Builder profile = new WorkoutProfile.Builder();
+        return parse(path, size, name, profile).kind == Kind.WORKOUT ? profile.build() : WorkoutProfile.EMPTY;
+    }
+
+    private static Parsed parse(Path path, long size, String name, WorkoutProfile.Builder profile) throws IOException {
         byte[] prefix = new byte[12];
         int length = 0;
         try (InputStream input = open(path)) {
@@ -107,7 +116,7 @@ final class FileImport {
             }
         }
         if (length == 12 && prefix[8] == '.' && prefix[9] == 'F' && prefix[10] == 'I' && prefix[11] == 'T') {
-            return FitImport.parse(path, size);
+            return FitImport.parse(path, size, profile);
         }
         String lowerName = name.toLowerCase(Locale.ROOT);
         boolean utf16 = length > 1 && ((prefix[0] == (byte) 0xFE && prefix[1] == (byte) 0xFF)
@@ -116,10 +125,10 @@ final class FileImport {
         Charset charset = utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8;
         int first = utf16Xml ? '<' : firstCharacter(path, charset);
         if (first == '<') {
-            return xml(path, size);
+            return xml(path, size, profile);
         }
         if (first == '[' || first == '#' || first == ';' || lowerName.endsWith(".erg") || lowerName.endsWith(".mrc")) {
-            return textWorkout(path, size, charset, lowerName);
+            return textWorkout(path, size, charset, lowerName, profile);
         }
         if (lowerName.endsWith(".fit") || lowerName.endsWith(".gpx") || lowerName.endsWith(".zwo")) {
             throw malformed("The file contents do not match its format.");
@@ -149,8 +158,8 @@ final class FileImport {
         return new BufferedReader(new InputStreamReader(open(path), charset));
     }
 
-    private static Parsed xml(Path path, long size) throws IOException {
-        XmlImport handler = new XmlImport(size);
+    private static Parsed xml(Path path, long size, WorkoutProfile.Builder profile) throws IOException {
+        XmlImport handler = new XmlImport(size, profile);
         try (InputStream input = open(path)) {
             SAXParserFactory factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(true);
@@ -175,6 +184,7 @@ final class FileImport {
 
     private static final class XmlImport extends DefaultHandler2 {
         final long size;
+        final WorkoutProfile.Builder profile;
         final String[] path = new String[MAX_XML_DEPTH + 1];
         final Track track = new Track();
         final Track route = new Track();
@@ -197,8 +207,9 @@ final class FileImport {
         int steps;
         final Parsed zwo = new Parsed(Kind.WORKOUT, Format.ZWO);
 
-        XmlImport(long size) {
+        XmlImport(long size, WorkoutProfile.Builder profile) {
             this.size = size;
+            this.profile = profile;
         }
 
         @Override public void startDTD(String name, String publicId, String systemId) throws SAXException {
@@ -306,6 +317,11 @@ final class FileImport {
                     if (repeat > 1) {
                         zwo.addWorkoutStep(WorkoutStepType.REPEAT, -1, Double.NaN, Double.NaN, false, (int) repeat);
                     }
+                    if (profile != null) {
+                        profile.add(Math.round(onSeconds), onPower, onPower, true, false);
+                        profile.add(Math.round(offSeconds), offPower, offPower, true, false);
+                        profile.repeatLast(2, (int) repeat);
+                    }
                     recordZwoDuration(repeat * (onSeconds + offSeconds));
                     return;
                 case "textevent":
@@ -313,9 +329,11 @@ final class FileImport {
                 default:
                     unknownWorkoutDuration = true;
                     zwo.addWorkoutStep(WorkoutStepType.OTHER, -1, Double.NaN, Double.NaN, false, 0);
+                    if (profile != null) profile.unknownDuration();
                     return;
             }
             zwo.addWorkoutStep(type, Math.round(seconds), low * 100, high * 100, true, 0);
+            if (profile != null) profile.add(Math.round(seconds), low * 100, high * 100, true, true);
             recordZwoDuration(seconds);
         }
 
@@ -393,7 +411,8 @@ final class FileImport {
         }
     }
 
-    private static Parsed textWorkout(Path path, long size, Charset charset, String lowerName) throws IOException {
+    private static Parsed textWorkout(Path path, long size, Charset charset, String lowerName,
+            WorkoutProfile.Builder profile) throws IOException {
         limit(size, MAX_WORKOUT_BYTES, "The workout is over 1 MiB.");
         String title = "";
         String description = "";
@@ -442,6 +461,7 @@ final class FileImport {
                         if (seconds > 0) {
                             result.addWorkoutStep(WorkoutStepType.ACTIVE, seconds, lastPower, power,
                                     result.format == Format.MRC, 0);
+                            if (profile != null) profile.add(seconds, lastPower, power, result.format == Format.MRC, true);
                         }
                     }
                     last = minutes;

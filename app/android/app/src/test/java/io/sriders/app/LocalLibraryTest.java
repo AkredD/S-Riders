@@ -72,6 +72,7 @@ public final class LocalLibraryTest {
             routeAndArchive(library, root);
             workoutFormats(library);
             fitTypes(library);
+            workoutProfiles(temp);
             rideMapGeometry(temp.resolve("ride-map.fit"));
             scheduleAndOrigins(temp.resolve("schedule-and-origins"));
             reconcileSchedule(temp.resolve("reconcile-schedule"));
@@ -168,6 +169,46 @@ public final class LocalLibraryTest {
         check(workout.workoutStepCount == 1 && workout.workoutSteps.get(0).durationSeconds == 75, "FIT workout overview");
         expect(ImportError.WRONG_KIND, () -> ingest(library, fit(4, false, 14), "ride.fit", Kind.ROUTE));
         expect(ImportError.UNSUPPORTED_FORMAT, () -> ingest(library, fit(2, false, 14), "settings.fit", null));
+    }
+
+    private static void workoutProfiles(Path temp) throws Exception {
+        Path zwo = temp.resolve("profile.zwo");
+        Files.write(zwo, utf8(ZWO.replace("<FreeRide", "<Cooldown Duration=\"45\" PowerLow=\"0.7\" PowerHigh=\"0.4\"/><FreeRide")));
+        WorkoutProfile structured = FileImport.workoutProfile(zwo, Files.size(zwo), "profile.zwo");
+        check(structured.complete && structured.intervals.size() == 9
+                && structured.intervals.stream().mapToLong(WorkoutProfile.Interval::seconds).sum() == 645,
+                "ZWO profile expands every repetition and retains open timed steps");
+        WorkoutProfile.Interval cooldown = structured.intervals.get(7);
+        check(cooldown.ramp() && cooldown.startPower() > cooldown.endPower(), "descending ramp keeps its direction");
+        check(!structured.intervals.get(8).hasPower(), "free ride has timing without a power target");
+
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        definition(body, 0, false, 0, 0, 1, 0);
+        body.writeBytes(new byte[]{0, 5});
+        definition(body, 1, false, 27, 1, 1, 0, 2, 4, 0x86, 3, 1, 0, 4, 4, 0x86, 5, 4, 0x86, 6, 4, 0x86);
+        writeFitWorkoutStep(body, 0, 30000, 0, 55, 60);
+        writeFitWorkoutStep(body, 0, 15000, 0, 90, 110);
+        writeFitWorkoutStep(body, 6, 0, 3, 0, 0);
+        writeFitWorkoutStep(body, 5, 0, 0, 0, 0);
+        Path fit = temp.resolve("profile.fit");
+        Files.write(fit, fitFile(body, 14));
+        WorkoutProfile repeated = FileImport.workoutProfile(fit, Files.size(fit), "profile.fit");
+        check(!repeated.complete && repeated.intervals.size() == 6
+                && repeated.intervals.stream().mapToLong(WorkoutProfile.Interval::seconds).sum() == 135,
+                "FIT repeats use the original start index, with a timed prefix before a manual lap");
+        check(!repeated.intervals.get(1).ramp() && repeated.intervals.get(1).startPower() == 90
+                && repeated.intervals.get(1).endPower() == 110, "FIT power range stays a band");
+    }
+
+    private static void writeFitWorkoutStep(ByteArrayOutputStream body, int type, long duration,
+            int repeats, int low, int high) {
+        body.write(1);
+        body.write(type);
+        value(body, duration, 4, false);
+        body.write(4);
+        value(body, repeats, 4, false);
+        value(body, low, 4, false);
+        value(body, high, 4, false);
     }
 
     private static void rideMapGeometry(Path fixture) throws Exception {

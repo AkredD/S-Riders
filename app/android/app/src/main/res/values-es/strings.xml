@@ -9,6 +9,8 @@
     <string name="local_mode">Modo local</string>
     <string name="on_phone">En este teléfono</string>
     <string name="ride_plan">Plan de la salida</string>
+    <string name="today_planned_workouts">Entrenos previstos</string>
+    <string name="today_completed_rides">Salidas de hoy</string>
     <string name="route">Ruta</string>
     <string name="workout">Entreno</string>
     <string name="none_selected">Sin selección</string>
@@ -169,7 +171,6 @@
     <string name="route_preview">Mapa ciclista</string>
     <string name="route_map">Mapa de la ruta</string>
     <string name="route_map_fullscreen">Abrir mapa completo</string>
-    <string name="route_map_fit">Centrar ruta</string>
     <string name="track_unavailable">El archivo no contiene coordenadas del recorrido.</string>
     <string name="terrain_credit">Mapa MTN España · IGN España · CC BY 4.0</string>
     <string name="route_preview_desc">Recorrido dibujado a partir de las coordenadas del archivo importado.</string>
@@ -189,6 +190,11 @@
     <string name="storage_low">Queda poco espacio de almacenamiento en el teléfono.</string>
     <string name="font_credit">Barlow Semi Condensed · SIL Open Font License 1.1</string>
     <string name="workout_steps">Pasos del entreno</string>
+    <string name="workout_profile">Perfil del entreno</string>
+    <string name="workout_profile_ftp">Potencia (% FTP)</string>
+    <string name="workout_profile_watts">Potencia (W)</string>
+    <string name="workout_profile_time">Duración de los pasos</string>
+    <string name="workout_profile_partial">Tramo con tiempo definido</string>
     <string name="workout_warmup">Calentamiento</string>
     <string name="workout_cooldown">Vuelta a la calma</string>
     <string name="workout_active">Intervalo de esfuerzo</string>

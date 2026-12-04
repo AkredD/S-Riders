@@ -12,6 +12,7 @@ import android.os.StatFs;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -156,6 +157,8 @@ final class UiSession {
     List<LocalLibrary.Entry> entries = Collections.emptyList();
     List<LocalLibrary.ScheduledWorkout> schedule = Collections.emptyList();
     private Map<String, LocalLibrary.Entry> entriesById = Collections.emptyMap();
+    private final Map<String, WorkoutProfile> workoutProfiles = new HashMap<>();
+    private final Set<String> loadingWorkoutProfiles = new HashSet<>();
     LocalLibrary.Entry detail;
     long availableBytes = -1;
     long totalBytes = -1;
@@ -280,6 +283,29 @@ final class UiSession {
 
     LocalLibrary.Entry entry(String id) {
         return entriesById.get(id);
+    }
+
+    WorkoutProfile workoutProfile(LocalLibrary.Entry entry) {
+        WorkoutProfile cached = workoutProfiles.get(entry.id);
+        if (cached != null) return cached;
+        if (loadingWorkoutProfiles.add(entry.id)) {
+            LOCAL_IO.execute(() -> {
+                WorkoutProfile profile = WorkoutProfile.EMPTY;
+                try {
+                    File file = localLibrary().originalFile(entry.id);
+                    if (file != null) profile = FileImport.workoutProfile(file.toPath(), entry.sizeBytes, entry.displayName);
+                } catch (IOException | RuntimeException ignored) {
+                    // The stored details still work when a profile cannot be drawn.
+                }
+                WorkoutProfile result = profile;
+                MAIN.post(() -> {
+                    workoutProfiles.put(entry.id, result);
+                    loadingWorkoutProfiles.remove(entry.id);
+                    if ((page() == null && tab == Tab.TODAY) || (detail != null && detail.id.equals(entry.id))) changed();
+                });
+            });
+        }
+        return null;
     }
 
     LocalLibrary.ScheduledWorkout detailSchedule() {

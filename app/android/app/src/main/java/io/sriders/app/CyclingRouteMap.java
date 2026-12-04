@@ -98,10 +98,10 @@ final class CyclingRouteMap extends FrameLayout {
     private Future<?> matchRoads;
     private CameraPosition matchedCamera;
 
-    CyclingRouteMap(Ui ui, LocalLibrary.Entry entry, TextView fallbackCaption, boolean interactive) {
+    CyclingRouteMap(Ui ui, LocalLibrary.Entry entry, TextView fallbackCaption, Runnable openFullMap) {
         super(ui.context);
         this.ui = ui;
-        this.interactive = interactive;
+        interactive = openFullMap == null;
         this.fallbackCaption = fallbackCaption;
         geometry = new Geometry(entry);
         rideId = entry.kind == LocalLibrary.Kind.RIDE && entry.format == LocalLibrary.Format.FIT ? entry.id : null;
@@ -109,6 +109,15 @@ final class CyclingRouteMap extends FrameLayout {
         setClipToOutline(true);
         fallback = new RoutePreviewView(ui, entry, fallbackCaption);
         addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        if (openFullMap != null) {
+            fallback.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            View open = new View(ui.context);
+            open.setContentDescription(getContext().getText(R.string.route_map_fullscreen));
+            open.setFocusable(true);
+            open.setBackground(ui.interactive(Color.TRANSPARENT, Color.TRANSPARENT, 8));
+            open.setOnClickListener(view -> openFullMap.run());
+            addView(open, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
         attribution = createAttribution();
         attribution.setVisibility(GONE);
         LayoutParams credits = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -124,6 +133,7 @@ final class CyclingRouteMap extends FrameLayout {
             MapLibreMapOptions options = MapLibreMapOptions.createFromAttributes(getContext())
                     .textureMode(true).logoEnabled(false).attributionEnabled(false).compassEnabled(false);
             MapView created = new MapView(getContext(), options);
+            if (!interactive) created.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             mapView = created;
             created.onCreate(null);
             addView(created, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -147,7 +157,7 @@ final class CyclingRouteMap extends FrameLayout {
                 ready.getUiSettings().setAllGesturesEnabled(interactive);
                 ready.getUiSettings().setRotateGesturesEnabled(false);
                 ready.getUiSettings().setTiltGesturesEnabled(false);
-                fitRoute(false);
+                fitRoute();
                 if (rideId != null) {
                     ready.addOnCameraMoveStartedListener(reason -> {
                         cameraIdle = false;
@@ -322,15 +332,14 @@ final class CyclingRouteMap extends FrameLayout {
         return FeatureCollection.fromFeatures(features);
     }
 
-    void fitRoute(boolean animated) {
+    private void fitRoute() {
         if (map == null) return;
         int inset = ui.dp(interactive ? 44 : 25);
         CameraUpdate position = geometry.pointOnly
                 ? CameraUpdateFactory.newLatLngZoom(geometry.center, 16)
                 : CameraUpdateFactory.newLatLngBounds(geometry.bounds, inset, inset, inset,
                         inset + ui.dp(interactive ? 28 : 10));
-        if (animated) map.animateCamera(position, 300);
-        else map.moveCamera(position);
+        map.moveCamera(position);
     }
 
     private void configureStyle(Style style) {

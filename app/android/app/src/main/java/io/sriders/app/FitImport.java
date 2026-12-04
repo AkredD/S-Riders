@@ -56,6 +56,7 @@ final class FitImport {
     private final Definition[] definitions = new Definition[16];
     private final FileImport.Track track;
     private final boolean rideMap;
+    private final WorkoutProfile.Builder profile;
     private final Totals sessions = new Totals();
     private final Totals laps = new Totals();
     private final FileImport.Parsed workout = new FileImport.Parsed(Kind.WORKOUT, Format.FIT);
@@ -79,23 +80,29 @@ final class FitImport {
     private long activityTimer = -1;
     private long lastPositionTime = -1;
 
-    private FitImport(byte[] bytes, int start, int end, boolean rideMap) {
+    private FitImport(byte[] bytes, int start, int end, boolean rideMap, WorkoutProfile.Builder profile) {
         this.bytes = bytes;
         this.position = start;
         this.end = end;
         this.rideMap = rideMap;
+        this.profile = profile;
         track = new FileImport.Track(rideMap ? 32768 : LocalLibrary.MAX_PREVIEW_POINTS);
     }
 
     static FileImport.Parsed parse(Path path, long size) throws IOException {
-        return parse(path, size, false);
+        return parse(path, size, false, null);
+    }
+
+    static FileImport.Parsed parse(Path path, long size, WorkoutProfile.Builder profile) throws IOException {
+        return parse(path, size, false, profile);
     }
 
     static FileImport.Parsed parseRideMap(Path path, long size) throws IOException {
-        return parse(path, size, true);
+        return parse(path, size, true, null);
     }
 
-    private static FileImport.Parsed parse(Path path, long size, boolean rideMap) throws IOException {
+    private static FileImport.Parsed parse(Path path, long size, boolean rideMap,
+            WorkoutProfile.Builder profile) throws IOException {
         LocalLibrary.checkInterrupted();
         if (size < 14 || size > LocalLibrary.MAX_FILE_BYTES) {
             throw malformed("The FIT file size is invalid.");
@@ -121,7 +128,7 @@ final class FitImport {
         if (crc(bytes, end) != number(bytes, end, 2, false)) {
             throw malformed("The FIT file checksum does not match.");
         }
-        return new FitImport(bytes, headerSize, end, rideMap).decode();
+        return new FitImport(bytes, headerSize, end, rideMap, profile).decode();
     }
 
     private FileImport.Parsed decode() throws IOException {
@@ -359,7 +366,7 @@ final class FitImport {
         double low = Double.NaN;
         double high = Double.NaN;
         boolean percent = false;
-        if (index < LocalLibrary.MAX_WORKOUT_PREVIEW && type != WorkoutStepType.REPEAT
+        if ((profile != null || index < LocalLibrary.MAX_WORKOUT_PREVIEW) && type != WorkoutStepType.REPEAT
                 && (targetType == 4 || (targetType >= 7 && targetType <= 10) || targetType == 245)) {
             long rawLow = uint32(definition, 5);
             long rawHigh = uint32(definition, 6);
@@ -384,6 +391,11 @@ final class FitImport {
             }
         }
         workout.addWorkoutStep(type, seconds, low, high, percent, repeats);
+        if (profile != null) {
+            profile.beginFitStep();
+            if (lengthType == 6) profile.repeatFit(durationValue, repeats);
+            else profile.add(seconds, low, high, percent, false);
+        }
     }
 
     private void addWorkoutTime(long milliseconds, int repeats) {

@@ -9,6 +9,8 @@
     <string name="local_mode">Local mode</string>
     <string name="on_phone">On this phone</string>
     <string name="ride_plan">Ride plan</string>
+    <string name="today_planned_workouts">Planned workouts</string>
+    <string name="today_completed_rides">Today’s rides</string>
     <string name="route">Route</string>
     <string name="workout">Workout</string>
     <string name="none_selected">None selected</string>
@@ -169,7 +171,6 @@
     <string name="route_preview">Cycling map</string>
     <string name="route_map">Route map</string>
     <string name="route_map_fullscreen">Open full map</string>
-    <string name="route_map_fit">Fit route</string>
     <string name="track_unavailable">The file contains no track coordinates.</string>
     <string name="terrain_credit">Mapa MTN España · IGN España · CC BY 4.0</string>
     <string name="route_preview_desc">Track drawn from the coordinates in the imported file.</string>
@@ -189,6 +190,11 @@
     <string name="storage_low">Your phone is running low on storage.</string>
     <string name="font_credit">Barlow Semi Condensed · SIL Open Font License 1.1</string>
     <string name="workout_steps">Workout steps</string>
+    <string name="workout_profile">Workout profile</string>
+    <string name="workout_profile_ftp">Power (% FTP)</string>
+    <string name="workout_profile_watts">Power (W)</string>
+    <string name="workout_profile_time">Step duration</string>
+    <string name="workout_profile_partial">Timed portion</string>
     <string name="workout_warmup">Warm-up</string>
     <string name="workout_cooldown">Cool-down</string>
     <string name="workout_active">Work interval</string>

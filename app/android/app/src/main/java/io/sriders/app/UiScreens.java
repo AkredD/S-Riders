@@ -114,30 +114,77 @@ final class UiScreens {
             ui.gap(content, 14);
         }
 
+        LocalDate today = LocalDate.now();
+        boolean hasPlannedWorkouts = todayWorkouts(content, today);
+        todayRides(content, today);
+
         section(content, R.string.ride_plan);
         LinearLayout plan = ui.panel();
         plan.setPadding(ui.dp(14), ui.dp(1), ui.dp(14), ui.dp(1));
         planRow(plan, Kind.ROUTE, R.string.route, Ui.Icon.ROUTES, Screen.PICK_ROUTE);
-        LocalDate today = LocalDate.now();
-        Entry selectedWorkout = session.selected(Kind.WORKOUT);
-        ArrayList<ScheduledWorkout> todayWorkouts = new ArrayList<>();
-        for (ScheduledWorkout workout : session.schedule) {
-            if (workout.day.equals(today) && session.entry(workout.entryId) != null) todayWorkouts.add(workout);
-        }
-        if (selectedWorkout != null || todayWorkouts.isEmpty()) {
+        if (hasPlannedWorkouts) {
+            ui.entry(plan, text(R.string.choose_workout), null, Ui.Icon.WORKOUTS, false,
+                    () -> session.open(Screen.PICK_WORKOUT));
+        } else {
             planRow(plan, Kind.WORKOUT, R.string.workout, Ui.Icon.WORKOUTS, Screen.PICK_WORKOUT);
-        }
-        for (ScheduledWorkout workout : todayWorkouts) {
-            if (selectedWorkout != null && selectedWorkout.id.equals(workout.entryId)) continue;
-            Entry entry = session.entry(workout.entryId);
-            String name = scheduledTitle(workout, entry);
-            String info = entry.durationSeconds >= 0 ? name + " · " + duration(entry.durationSeconds) : name;
-            ui.entry(plan, text(R.string.workout), info, Ui.Icon.WORKOUTS, false, () -> session.openScheduled(workout));
         }
         ui.entry(plan, text(R.string.import_action), text(R.string.import_choices), Ui.Icon.STORAGE,
                 false, () -> activity.chooseImportSource(Scope.TODAY));
         plan.removeViewAt(plan.getChildCount() - 1);
         content.addView(plan, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private boolean todayWorkouts(LinearLayout content, LocalDate today) {
+        Entry selectedWorkout = session.selected(Kind.WORKOUT);
+        LinearLayout planned = ui.panel();
+        planned.setPadding(ui.dp(14), ui.dp(1), ui.dp(14), ui.dp(1));
+        boolean selectedOnCalendar = false;
+        for (ScheduledWorkout workout : session.schedule) {
+            Entry entry = session.entry(workout.entryId);
+            if (!workout.day.equals(today) || entry == null || entry.archived) continue;
+            plannedWorkout(planned, scheduledTitle(workout, entry), entry, () -> session.openScheduled(workout));
+            if (selectedWorkout != null && selectedWorkout.id.equals(entry.id)) selectedOnCalendar = true;
+        }
+        if (selectedWorkout != null && !selectedOnCalendar) {
+            plannedWorkout(planned, selectedWorkout.title, selectedWorkout, () -> session.openDetails(selectedWorkout.id));
+        }
+        if (planned.getChildCount() == 0) return false;
+        addTodaySection(content, planned, R.string.today_planned_workouts);
+        return true;
+    }
+
+    private void plannedWorkout(LinearLayout panel, String title, Entry entry, Runnable click) {
+        WorkoutProfile profile = session.workoutProfile(entry);
+        View chart = profile == null || profile.intervals.isEmpty() ? null : new WorkoutProfileView(ui, profile, true);
+        String metadata = summary(entry);
+        if (chart != null && !profile.complete) metadata += " · " + text(R.string.workout_profile_partial);
+        View row = ui.entryView(title, metadata, Ui.Icon.WORKOUTS, false, chart, click);
+        panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        ui.divider(panel);
+    }
+
+    private void todayRides(LinearLayout content, LocalDate today) {
+        List<Entry> rides = items(Kind.RIDE, false);
+        rides.removeIf(entry -> !today.equals(recordedDay(entry)));
+        if (rides.isEmpty()) return;
+        rides.sort(Comparator.comparingLong((Entry entry) -> entry.activityAtMillis).reversed());
+        LinearLayout completed = ui.panel();
+        completed.setPadding(ui.dp(14), ui.dp(1), ui.dp(14), ui.dp(1));
+        for (Entry ride : rides) {
+            StringBuilder facts = new StringBuilder();
+            if (Double.isFinite(ride.distanceMeters)) appendDetail(facts, kilometers(ride.distanceMeters));
+            if (ride.durationSeconds >= 0) appendDetail(facts, duration(ride.durationSeconds));
+            ui.entry(completed, ride.title, facts.length() == 0 ? null : facts, Ui.Icon.RIDES, false,
+                    () -> session.openDetails(ride.id));
+        }
+        addTodaySection(content, completed, R.string.today_completed_rides);
+    }
+
+    private void addTodaySection(LinearLayout content, LinearLayout panel, int heading) {
+        section(content, heading);
+        panel.removeViewAt(panel.getChildCount() - 1);
+        content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
+        ui.gap(content, 16);
     }
 
     private void planRow(LinearLayout parent, Kind kind, int label, Ui.Icon icon, Screen picker) {
@@ -233,9 +280,17 @@ final class UiScreens {
     }
 
     private LocalDate entryDay(Entry entry, boolean rides) {
-        if (rides && entry.recordedDay != null) return entry.recordedDay;
-        long time = rides && entry.activityAtMillis > 0 ? entry.activityAtMillis : entry.importedAtMillis;
-        return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate day = rides ? recordedDay(entry) : null;
+        return day == null ? localDay(entry.importedAtMillis) : day;
+    }
+
+    private static LocalDate recordedDay(Entry ride) {
+        if (ride.recordedDay != null) return ride.recordedDay;
+        return ride.activityAtMillis > 0 ? localDay(ride.activityAtMillis) : null;
+    }
+
+    private static LocalDate localDay(long timestamp) {
+        return Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     private void dateHeading(LinearLayout content, LocalDate day) {
@@ -496,6 +551,7 @@ final class UiScreens {
             ui.gap(content, 8);
         }
         routePlots(content, entry);
+        if (entry.kind == Kind.WORKOUT) workoutProfile(content, entry);
         detailsMetrics(content, entry);
         if (entry.kind != Kind.ROUTE) {
             ui.gap(content, 10);
@@ -521,6 +577,23 @@ final class UiScreens {
         if (entry.kind == Kind.WORKOUT) workoutOverview(content, entry);
     }
 
+    private void workoutProfile(LinearLayout content, Entry entry) {
+        WorkoutProfile profile = session.workoutProfile(entry);
+        if (profile == null || profile.intervals.isEmpty()) return;
+        section(content, R.string.workout_profile);
+        LinearLayout panel = ui.panel();
+        WorkoutProfileView chart = new WorkoutProfileView(ui, profile, false);
+        panel.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(108)));
+        LinearLayout legend = ui.row();
+        CharSequence scale = text(chart.scaleLabel());
+        if (!profile.complete) scale = scale + " · " + text(R.string.workout_profile_partial);
+        legend.addView(ui.label(scale, 12, ui.muted, false), new LinearLayout.LayoutParams(0, -2, 1));
+        legend.addView(ui.label(duration(chart.durationSeconds()), 12, ui.muted, true));
+        panel.addView(legend, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
+        ui.gap(content, 12);
+    }
+
     private void workoutOverview(LinearLayout content, Entry entry) {
         if (entry.workoutSteps.isEmpty()) return;
         ui.gap(content, 18);
@@ -537,7 +610,7 @@ final class UiScreens {
             StringBuilder metadata = new StringBuilder();
             if (step.durationSeconds >= 0) metadata.append(duration(step.durationSeconds));
             if (step.repeatCount > 0) {
-                appendStepDetail(metadata, activity.getString(R.string.workout_repeats, step.repeatCount));
+                appendDetail(metadata, activity.getString(R.string.workout_repeats, step.repeatCount));
             }
             if (Double.isFinite(step.powerLow)) {
                 String low = number(step.powerLow, 1);
@@ -545,7 +618,7 @@ final class UiScreens {
                 if (Double.isFinite(step.powerHigh) && step.powerHigh != step.powerLow) {
                     range = activity.getString(R.string.target_range, low, number(step.powerHigh, 1));
                 }
-                appendStepDetail(metadata, activity.getString(step.powerPercent ? R.string.target_ftp
+                appendDetail(metadata, activity.getString(step.powerPercent ? R.string.target_ftp
                         : R.string.target_watts, range));
             }
             if (metadata.length() != 0) body(steps, metadata);
@@ -570,7 +643,7 @@ final class UiScreens {
         }
     }
 
-    private static void appendStepDetail(StringBuilder metadata, String detail) {
+    private static void appendDetail(StringBuilder metadata, String detail) {
         if (metadata.length() != 0) metadata.append(" · ");
         metadata.append(detail);
     }
@@ -605,12 +678,10 @@ final class UiScreens {
         section(content, R.string.route_preview);
         TextView attribution = ui.label("", 12, ui.muted, false);
         attribution.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        CyclingRouteMap track = new CyclingRouteMap(ui, entry, attribution, false);
+        CyclingRouteMap track = new CyclingRouteMap(ui, entry, attribution, () -> activity.openRouteMap(entry.id));
         content.addView(track, new LinearLayout.LayoutParams(-1, ui.dp(208)));
         ui.gap(content, 3);
         content.addView(attribution);
-        ui.gap(content, 6);
-        action(content, text(R.string.route_map_fullscreen), false, () -> activity.openRouteMap(entry.id));
         ui.gap(content, 13);
 
         section(content, R.string.elevation);

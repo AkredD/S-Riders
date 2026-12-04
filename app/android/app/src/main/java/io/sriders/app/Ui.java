@@ -155,6 +155,10 @@ final class Ui {
     }
 
     View entryView(CharSequence title, CharSequence summary, Icon leading, boolean selected, Runnable click) {
+        return entryView(title, summary, leading, selected, null, click);
+    }
+
+    View entryView(CharSequence title, CharSequence summary, Icon leading, boolean selected, View chart, Runnable click) {
         LinearLayout view = new EntryView(context);
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setGravity(Gravity.CENTER_VERTICAL);
@@ -166,6 +170,11 @@ final class Ui {
         labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         labels.addView(label(title, 16, text, true));
         if (summary != null) labels.addView(label(summary, 13, muted, false));
+        if (chart != null) {
+            LinearLayout.LayoutParams chartParams = new LinearLayout.LayoutParams(-1, dp(36));
+            chartParams.topMargin = dp(4);
+            labels.addView(chart, chartParams);
+        }
         view.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         addIcon(view, selected ? Icon.CHECK : Icon.NEXT, selected ? accent : muted, 20, 0);
         view.setContentDescription(summary == null ? title : title + "\n" + summary);
