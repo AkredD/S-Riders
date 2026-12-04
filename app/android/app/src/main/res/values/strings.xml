@@ -19,6 +19,7 @@
     <string name="add_workout">Add a workout</string>
     <string name="add_ride">Add a ride</string>
     <string name="import_file_source">File on this phone</string>
+    <string name="source_file">File</string>
     <string name="import_phone_formats">GPX or FIT, including Suunto exports</string>
     <string name="import_route_formats">GPX or FIT Course</string>
     <string name="import_workout_formats">FIT Workout, ZWO, ERG or MRC</string>

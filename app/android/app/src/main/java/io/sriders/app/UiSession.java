@@ -373,8 +373,9 @@ final class UiSession {
 
     private void readEntries() {
         try {
-            List<LocalLibrary.Entry> data = localLibrary().list();
+            // Reading the calendar records the source on workouts imported by older builds.
             List<LocalLibrary.ScheduledWorkout> calendar = localLibrary().scheduledWorkouts();
+            List<LocalLibrary.Entry> data = localLibrary().list();
             Map<String, LocalLibrary.Entry> index = new HashMap<>();
             for (LocalLibrary.Entry entry : data) index.put(entry.id, entry);
             MAIN.post(() -> {

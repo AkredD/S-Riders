@@ -19,6 +19,7 @@
     <string name="add_workout">Añadir un entreno</string>
     <string name="add_ride">Añadir una salida</string>
     <string name="import_file_source">Archivo del teléfono</string>
+    <string name="source_file">Archivo</string>
     <string name="import_phone_formats">GPX o FIT, incluidos los archivos de Suunto</string>
     <string name="import_route_formats">GPX o recorrido FIT</string>
     <string name="import_workout_formats">Entreno FIT, ZWO, ERG o MRC</string>

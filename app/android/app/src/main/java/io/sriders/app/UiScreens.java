@@ -485,9 +485,9 @@ final class UiScreens {
             return;
         }
         ScheduledWorkout scheduled = session.detailSchedule();
-        CharSequence subtitle = scheduled != null ? calendarLabel(scheduled.day)
-                : entry.kind == Kind.ROUTE && entry.stravaRouteId != null ? text(R.string.strava)
-                : entry.format.name() + " · " + text(Tab.forKind(entry.kind).label);
+        CharSequence subtitle = entry.kind == Kind.RIDE
+                ? entry.format.name() + " · " + text(Tab.RIDES.label) : entrySource(entry);
+        if (scheduled != null) subtitle = calendarLabel(scheduled.day) + " · " + text(R.string.intervals);
         content.addView(ui.label(subtitle, 13, ui.muted, true));
         title(content, scheduled == null ? entry.title : scheduledTitle(scheduled, entry));
         status(content);
@@ -696,12 +696,18 @@ final class UiScreens {
     }
 
     private String summary(Entry entry) {
-        StringBuilder text = new StringBuilder(entry.format.name());
+        StringBuilder text = new StringBuilder(entry.kind == Kind.RIDE ? entry.format.name() : entrySource(entry));
         if (Double.isFinite(entry.distanceMeters)) text.append(" · ").append(kilometers(entry.distanceMeters));
         if (entry.kind != Kind.ROUTE && entry.durationSeconds >= 0) {
             text.append(" · ").append(duration(entry.durationSeconds));
         }
         return text.toString();
+    }
+
+    private CharSequence entrySource(Entry entry) {
+        if (entry.stravaRouteId != null) return text(R.string.strava);
+        if (entry.intervalsWorkout) return text(R.string.intervals);
+        return text(R.string.source_file);
     }
 
     private List<Entry> items(Kind kind, boolean archived) {

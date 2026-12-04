@@ -175,11 +175,15 @@ public final class LocalLibraryTest {
         LocalDate secondDay = firstDay.plusDays(2);
         byte[] workoutBytes = fit(5, false, 14);
         LocalLibrary.Entry priorWorkout = ingest(library, workoutBytes, "2026-11-06 Tempo.fit", Kind.WORKOUT).entry;
-        check(library.scheduledWorkouts().isEmpty(), "legacy FIT filename alone does not invent an event identity");
+        check(library.scheduledWorkouts().isEmpty() && !priorWorkout.intervalsWorkout,
+                "a date in a manual FIT filename does not imply an Intervals source");
         library.recordScheduledWorkout(101, secondDay, "Set Sat", priorWorkout.id);
         library.recordScheduledWorkout(100, firstDay, "Set Fri", priorWorkout.id);
+        check(library.find(priorWorkout.id).intervalsWorkout, "linking the calendar records the Intervals source");
+        Files.delete(root.resolve(priorWorkout.id).resolve("intervals-workout-v1"));
         LocalLibrary reopened = open(root);
         List<LocalLibrary.ScheduledWorkout> occurrences = reopened.scheduledWorkouts();
+        check(reopened.find(priorWorkout.id).intervalsWorkout, "an older calendar record supplies the workout source");
         check(occurrences.size() == 2 && occurrences.get(0).eventId == 100 && occurrences.get(1).eventId == 101,
                 "distinct persisted event IDs with identical original bytes");
         check(occurrences.get(0).day.equals(firstDay) && occurrences.get(1).day.equals(secondDay)
@@ -243,6 +247,7 @@ public final class LocalLibraryTest {
         library.recordScheduledWorkout(103, to, "Gone while archived", archived.id);
         library.recordScheduledWorkout(104, to.plusDays(1), "After", kept.id);
         library.setArchived(archived.id, true);
+        Files.delete(root.resolve(vanished.id).resolve("intervals-workout-v1"));
 
         check(library.reconcileScheduledWorkouts(from, to, Set.of(102L, 400L)), "reconciliation removed links at each inclusive boundary");
         LocalLibrary reopened = open(root);
@@ -251,6 +256,8 @@ public final class LocalLibraryTest {
             remaining.add(event.eventId);
         }
         check(remaining.equals(List.of(100L, 102L, 104L)), "listed event and both outside dates survive reopen");
+        check(reopened.find(vanished.id).intervalsWorkout && reopened.find(archived.id).intervalsWorkout,
+                "a removed calendar link leaves the workout source on the original");
         check(Arrays.equals(vanishedBytes, Files.readAllBytes(reopened.originalFile(vanished.id).toPath()))
                 && Arrays.equals(archivedBytes, Files.readAllBytes(reopened.originalFile(archived.id).toPath()))
                 && reopened.find(archived.id).archived, "disappearing links leave the exact original bytes and archive marker");

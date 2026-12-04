@@ -45,6 +45,7 @@ public final class LocalLibrary {
     private static final String METADATA = "entry-v1";
     private static final String ORIGIN_METADATA = "origin-v1";
     private static final String SCHEDULE_DIRECTORY = "workout-schedule-v1";
+    private static final String INTERVALS_WORKOUT_SOURCE = "intervals-workout-v1";
     private static final String ARCHIVED = "archived";
     private static final String READY = "ready-sha256";
     private static final int METADATA_VERSION = 1;
@@ -154,6 +155,7 @@ public final class LocalLibrary {
         /** The first known Strava route origin, or null for a route without one. */
         public final String stravaRouteId;
         public final List<String> stravaRouteIds;
+        public final boolean intervalsWorkout;
         /** Source activity identifier and local recorded day, or null for files without that metadata. */
         public final String intervalsRideId;
         public final LocalDate recordedDay;
@@ -163,7 +165,8 @@ public final class LocalLibrary {
                       long sizeBytes, long importedAtMillis, boolean archived, double distanceMeters,
                       double ascentMeters, double descentMeters, long durationSeconds, long activityAtMillis, int pointCount,
                       List<Point> points, double minLatitude, double maxLatitude, double minLongitude,
-                      double maxLongitude, int workoutStepCount, List<WorkoutStep> workoutSteps, Origin origin) {
+                      double maxLongitude, int workoutStepCount, List<WorkoutStep> workoutSteps, Origin origin,
+                      boolean intervalsWorkout) {
             this.id = id;
             this.displayName = displayName;
             this.title = origin.rideTitle.isEmpty() ? title : origin.rideTitle;
@@ -189,6 +192,7 @@ public final class LocalLibrary {
             this.origin = origin;
             this.stravaRouteIds = Collections.unmodifiableList(origin.stravaIds);
             this.stravaRouteId = stravaRouteIds.isEmpty() ? null : stravaRouteIds.get(0);
+            this.intervalsWorkout = intervalsWorkout;
             this.intervalsRideId = origin.rideId;
             this.recordedDay = origin.recordedDay;
         }
@@ -363,7 +367,7 @@ public final class LocalLibrary {
                 ScheduledWorkout workout = readScheduledWorkout(file.toPath());
                 Entry entry = linkedEntries.get(workout.entryId);
                 if (entry == null) {
-                    entry = scheduledEntry(workout.entryId);
+                    entry = markScheduledEntry(workout.entryId);
                     linkedEntries.put(workout.entryId, entry);
                 }
                 if (includeArchived || !entry.archived) {
@@ -393,6 +397,7 @@ public final class LocalLibrary {
                 Path path = file.toPath();
                 ScheduledWorkout workout = readScheduledWorkout(path);
                 if (!workout.day.isBefore(from) && !workout.day.isAfter(to) && !present.contains(workout.eventId)) {
+                    rememberIntervalsSource(entryPath(workout.entryId));
                     stale.add(path);
                 }
             }
@@ -434,7 +439,7 @@ public final class LocalLibrary {
         synchronized (STORAGE_LOCK) {
             checkInterrupted();
             ensureDirectory();
-            Entry entry = scheduledEntry(entryId);
+            Entry entry = markScheduledEntry(entryId);
             String cleanedTitle = title == null ? "" : FileImport.cleanTitle(title);
             ScheduledWorkout workout = new ScheduledWorkout(eventId, entry.id,
                     cleanedTitle.isEmpty() ? entry.title : cleanedTitle, day, entry.archived);
@@ -446,6 +451,7 @@ public final class LocalLibrary {
             Path record = schedule.resolve(eventId + ".event");
             if (Files.exists(record, LinkOption.NOFOLLOW_LINKS)) {
                 ScheduledWorkout previous = readScheduledWorkout(record);
+                if (!previous.entryId.equals(workout.entryId)) rememberIntervalsSource(entryPath(previous.entryId));
                 if (previous.entryId.equals(workout.entryId) && previous.day.equals(workout.day)
                         && previous.title.equals(workout.title)) {
                     directorySync.sync(schedule);
@@ -462,7 +468,7 @@ public final class LocalLibrary {
         }
     }
 
-    private Entry scheduledEntry(String entryId) throws IOException {
+    private Entry markScheduledEntry(String entryId) throws IOException {
         Path entryPath = entryPath(entryId);
         if (entryPath == null) {
             throw new IOException("A scheduled workout has no valid local FIT reference.");
@@ -471,7 +477,16 @@ public final class LocalLibrary {
         if (entry.kind != Kind.WORKOUT || entry.format != Format.FIT) {
             throw new IOException("The calendar occurrence must refer to an imported FIT workout.");
         }
+        if (!entry.intervalsWorkout) rememberIntervalsSource(entryPath);
         return entry;
+    }
+
+    private void rememberIntervalsSource(Path entry) throws IOException {
+        Path marker = entry.resolve(INTERVALS_WORKOUT_SOURCE);
+        // Keep the source if the calendar event later disappears or points to a different file.
+        if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) && Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            writeSidecar(marker, output -> output.writeBoolean(true));
+        }
     }
 
     private static ScheduledWorkout readScheduledWorkout(Path record) throws IOException {
@@ -559,7 +574,7 @@ public final class LocalLibrary {
                     System.currentTimeMillis(), false, parsed.distanceMeters, parsed.ascentMeters, parsed.descentMeters,
                     parsed.durationSeconds, parsed.activityAtMillis, parsed.pointCount, parsed.points,
                     parsed.minLatitude, parsed.maxLatitude, parsed.minLongitude, parsed.maxLongitude,
-                    parsed.workoutStepCount, parsed.workoutSteps, origin);
+                    parsed.workoutStepCount, parsed.workoutSteps, origin, false);
             writeEntry(staging.resolve(METADATA), entry);
             if (origin != Origin.NONE) {
                 writeSynced(staging.resolve(ORIGIN_METADATA), output -> writeOrigin(output, origin));
@@ -882,7 +897,8 @@ public final class LocalLibrary {
             return new Entry(path.getFileName().toString(), name, title, kind, format, size, imported,
                     Files.isRegularFile(path.resolve(ARCHIVED), LinkOption.NOFOLLOW_LINKS), distance, ascent,
                     descent, duration, activity, pointCount, points, minLatitude, maxLatitude, minLongitude, maxLongitude,
-                    stepCount, steps, readOrigin(path));
+                    stepCount, steps, readOrigin(path), kind == Kind.WORKOUT
+                    && Files.isRegularFile(path.resolve(INTERVALS_WORKOUT_SOURCE), LinkOption.NOFOLLOW_LINKS));
         } catch (IllegalArgumentException exception) {
             throw new IOException("A local file has invalid metadata.", exception);
         }
