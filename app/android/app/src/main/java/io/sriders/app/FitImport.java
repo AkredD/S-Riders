@@ -28,6 +28,7 @@ final class FitImport {
     private static final int SESSION = 18;
     private static final int LAP = 19;
     private static final int RECORD = 20;
+    private static final int EVENT = 21;
     private static final int WORKOUT = 26;
     private static final int WORKOUT_STEP = 27;
     private static final int COURSE = 31;
@@ -53,7 +54,8 @@ final class FitImport {
     private final byte[] bytes;
     private final int end;
     private final Definition[] definitions = new Definition[16];
-    private final FileImport.Track track = new FileImport.Track();
+    private final FileImport.Track track;
+    private final boolean rideMap;
     private final Totals sessions = new Totals();
     private final Totals laps = new Totals();
     private final FileImport.Parsed workout = new FileImport.Parsed(Kind.WORKOUT, Format.FIT);
@@ -75,15 +77,29 @@ final class FitImport {
     private long sessionStart = -1;
     private long maxDistance = -1;
     private long activityTimer = -1;
+    private long lastPositionTime = -1;
 
-    private FitImport(byte[] bytes, int start, int end) {
+    private FitImport(byte[] bytes, int start, int end, boolean rideMap) {
         this.bytes = bytes;
         this.position = start;
         this.end = end;
+        this.rideMap = rideMap;
+        track = new FileImport.Track(rideMap ? 32768 : LocalLibrary.MAX_PREVIEW_POINTS);
     }
 
     static FileImport.Parsed parse(Path path, long size) throws IOException {
+        return parse(path, size, false);
+    }
+
+    static FileImport.Parsed parseRideMap(Path path, long size) throws IOException {
+        return parse(path, size, true);
+    }
+
+    private static FileImport.Parsed parse(Path path, long size, boolean rideMap) throws IOException {
         LocalLibrary.checkInterrupted();
+        if (size < 14 || size > LocalLibrary.MAX_FILE_BYTES) {
+            throw malformed("The FIT file size is invalid.");
+        }
         byte[] bytes = Files.readAllBytes(path);
         if (bytes.length != size || bytes.length < 14 || bytes[8] != '.' || bytes[9] != 'F'
                 || bytes[10] != 'I' || bytes[11] != 'T') {
@@ -105,7 +121,7 @@ final class FitImport {
         if (crc(bytes, end) != number(bytes, end, 2, false)) {
             throw malformed("The FIT file checksum does not match.");
         }
-        return new FitImport(bytes, headerSize, end).decode();
+        return new FitImport(bytes, headerSize, end, rideMap).decode();
     }
 
     private FileImport.Parsed decode() throws IOException {
@@ -228,6 +244,13 @@ final class FitImport {
             case RECORD:
                 readRecord(definition, timestamp);
                 break;
+            case EVENT:
+                // FIT timer start, stop, stop_all, stop_disable and stop_disable_all.
+                if (rideMap && enumValue(definition, 0) == 0) {
+                    long type = enumValue(definition, 1);
+                    if (type == 0 || type == 1 || type == 4 || type == 8 || type == 9) track.split();
+                }
+                break;
             case COURSE:
                 courseMessage = true;
                 if (courseTitle.isEmpty()) {
@@ -294,6 +317,11 @@ final class FitImport {
             raw = uint16(definition, 2);
         }
         double altitude = raw >= 0 && raw <= MAX_ALTITUDE_RAW ? raw / 5.0 - 500 : Double.NaN;
+        if (rideMap && lastPositionTime >= 0 && timestamp >= 0
+                && (timestamp < lastPositionTime || timestamp - lastPositionTime >= 20)) {
+            track.split();
+        }
+        lastPositionTime = timestamp;
         track.add(latitude, longitude, altitude);
     }
 

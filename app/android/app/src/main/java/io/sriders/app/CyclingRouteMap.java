@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.maplibre.android.MapLibre;
+import org.maplibre.android.camera.CameraPosition;
 import org.maplibre.android.camera.CameraUpdate;
 import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.geometry.LatLng;
@@ -28,13 +29,22 @@ import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.sources.GeoJsonSource;
+import org.maplibre.android.style.sources.VectorSource;
 import org.maplibre.geojson.Feature;
 import org.maplibre.geojson.FeatureCollection;
 import org.maplibre.geojson.LineString;
+import org.maplibre.geojson.MultiLineString;
 import org.maplibre.geojson.Point;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.maplibre.android.style.expressions.Expression.eq;
 import static org.maplibre.android.style.expressions.Expression.get;
@@ -50,6 +60,7 @@ import static org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidt
 import static org.maplibre.android.style.layers.PropertyFactory.hillshadeExaggeration;
 import static org.maplibre.android.style.layers.PropertyFactory.lineCap;
 import static org.maplibre.android.style.layers.PropertyFactory.lineColor;
+import static org.maplibre.android.style.layers.PropertyFactory.lineDasharray;
 import static org.maplibre.android.style.layers.PropertyFactory.lineJoin;
 import static org.maplibre.android.style.layers.PropertyFactory.lineWidth;
 import static org.maplibre.android.style.layers.PropertyFactory.visibility;
@@ -58,9 +69,15 @@ import static org.maplibre.android.style.layers.PropertyFactory.visibility;
 final class CyclingRouteMap extends FrameLayout {
     private static final String STYLE = "https://styles.maptoolkit.org/cycling.json";
     private static final String TRACK = "sriders-track";
+    private static final String GAPS = "sriders-track-gaps";
     private static final String MARKERS = "sriders-endpoints";
     private static final int ROUTE_COLOR = 0xff126653;
     private static final double MAX_LATITUDE = 85.05112878;
+    private static final double MIN_MATCH_ZOOM = 12;
+    private static final List<String> CYCLING_WAYS = Arrays.asList("trunk", "primary", "secondary", "tertiary",
+            "minor", "path", "service", "track", "network");
+    private static final ExecutorService RIDE_MAP_IO = Executors.newSingleThreadExecutor(
+            runnable -> new Thread(runnable, "sriders-ride-map"));
 
     private final Ui ui;
     private final boolean interactive;
@@ -68,10 +85,18 @@ final class CyclingRouteMap extends FrameLayout {
     private final RoutePreviewView fallback;
     private final View attribution;
     private final Geometry geometry;
+    private final String rideId;
     private MapView mapView;
     private MapLibreMap map;
     private boolean running;
     private boolean styleReady;
+    private boolean cameraIdle = true;
+    private boolean rendered;
+    private List<LocalLibrary.Point> ridePoints;
+    private RenderedRide recordedTrace;
+    private Future<?> readRide;
+    private Future<?> matchRoads;
+    private CameraPosition matchedCamera;
 
     CyclingRouteMap(Ui ui, LocalLibrary.Entry entry, TextView fallbackCaption, boolean interactive) {
         super(ui.context);
@@ -79,6 +104,7 @@ final class CyclingRouteMap extends FrameLayout {
         this.interactive = interactive;
         this.fallbackCaption = fallbackCaption;
         geometry = new Geometry(entry);
+        rideId = entry.kind == LocalLibrary.Kind.RIDE && entry.format == LocalLibrary.Format.FIT ? entry.id : null;
         setBackground(ui.background(ui.card, ui.line, 8));
         setClipToOutline(true);
         fallback = new RoutePreviewView(ui, entry, fallbackCaption);
@@ -107,6 +133,8 @@ final class CyclingRouteMap extends FrameLayout {
                     fallback.setVisibility(INVISIBLE);
                     fallbackCaption.setVisibility(GONE);
                     attribution.setVisibility(VISIBLE);
+                    rendered = true;
+                    matchVisibleRoads(created);
                 }
             });
             created.addOnDidFailLoadingMapListener(error -> {
@@ -120,10 +148,22 @@ final class CyclingRouteMap extends FrameLayout {
                 ready.getUiSettings().setRotateGesturesEnabled(false);
                 ready.getUiSettings().setTiltGesturesEnabled(false);
                 fitRoute(false);
+                if (rideId != null) {
+                    ready.addOnCameraMoveStartedListener(reason -> {
+                        cameraIdle = false;
+                        rendered = false;
+                    });
+                    ready.addOnCameraIdleListener(() -> {
+                        cameraIdle = true;
+                        matchVisibleRoads(created);
+                    });
+                    if (ridePoints == null) readRideTrace(created);
+                }
                 ready.setStyle(STYLE, style -> {
                     if (mapView != created) return;
                     configureStyle(style);
                     styleReady = true;
+                    if (recordedTrace != null) showRideTrace(style, recordedTrace);
                 });
             });
         } catch (RuntimeException | LinkageError unavailable) {
@@ -163,6 +203,11 @@ final class CyclingRouteMap extends FrameLayout {
         mapView = null;
         map = null;
         styleReady = false;
+        cameraIdle = true;
+        rendered = false;
+        matchedCamera = null;
+        if (readRide != null) readRide.cancel(true);
+        if (matchRoads != null) matchRoads.cancel(true);
         if (running) {
             previous.onPause();
             previous.onStop();
@@ -176,6 +221,105 @@ final class CyclingRouteMap extends FrameLayout {
         fallback.setVisibility(VISIBLE);
         fallbackCaption.setVisibility(VISIBLE);
         attribution.setVisibility(GONE);
+    }
+
+    private void readRideTrace(MapView view) {
+        readRide = RIDE_MAP_IO.submit(() -> {
+            try {
+                File original = new LocalLibrary(ui.context.getApplicationContext()).originalFile(rideId);
+                if (original == null) return;
+                FileImport.Parsed decoded = FitImport.parseRideMap(original.toPath(), original.length());
+                if (decoded.kind != LocalLibrary.Kind.RIDE || decoded.points.size() < 2) return;
+                RenderedRide trace = new RenderedRide(RideMapMatch.align(decoded.points, Collections.emptyList(), 0));
+                post(() -> {
+                    if (mapView != view) return;
+                    ridePoints = decoded.points;
+                    recordedTrace = trace;
+                    if (styleReady && map != null) showRideTrace(map.getStyle(), trace);
+                    matchVisibleRoads(view);
+                });
+            } catch (IOException | RuntimeException ignored) {
+                // The stored preview remains available when the original cannot be read.
+            }
+        });
+    }
+
+    private void matchVisibleRoads(MapView view) {
+        if (mapView != view || map == null || !styleReady || !rendered || !cameraIdle || ridePoints == null) return;
+        CameraPosition camera = map.getCameraPosition();
+        if (camera.target == null || camera.zoom < MIN_MATCH_ZOOM || camera.equals(matchedCamera)) return;
+        Style style = map.getStyle();
+        if (style == null) return;
+        if (!(style.getSource("mtk") instanceof VectorSource source)) return;
+        List<Feature> visibleRoads = source.querySourceFeatures(new String[]{"road"}, null);
+        if (visibleRoads.isEmpty()) return;
+        matchedCamera = camera;
+        if (matchRoads != null) matchRoads.cancel(true);
+        List<LocalLibrary.Point> points = ridePoints;
+        matchRoads = RIDE_MAP_IO.submit(() -> {
+            List<List<RideMapMatch.Position>> roads = roadGeometry(visibleRoads);
+            RideMapMatch.Trace trace = RideMapMatch.align(points, roads, camera.target.getLatitude());
+            if (Thread.currentThread().isInterrupted()) return;
+            RenderedRide aligned = trace.matchedLinks() > 0 ? new RenderedRide(trace) : null;
+            post(() -> {
+                if (mapView == view && cameraIdle && camera.equals(map.getCameraPosition())) {
+                    showRideTrace(style, aligned == null ? recordedTrace : aligned);
+                    if (trace.matchedLinks() > 0) Log.d("SRidersMap", "Matched ride sections to visible roads.");
+                }
+            });
+        });
+    }
+
+    private static List<List<RideMapMatch.Position>> roadGeometry(List<Feature> features) {
+        List<List<RideMapMatch.Position>> roads = new ArrayList<>();
+        int vertices = 0;
+        for (Feature feature : features) {
+            if (!feature.hasNonNullValueForProperty("type")
+                    || !CYCLING_WAYS.contains(feature.getStringProperty("type"))
+                    || (feature.hasNonNullValueForProperty("bicycle") && "no".equals(feature.getStringProperty("bicycle")))) {
+                continue;
+            }
+            List<LineString> ways;
+            if (feature.geometry() instanceof LineString line) ways = Collections.singletonList(line);
+            else if (feature.geometry() instanceof MultiLineString lines) ways = lines.lineStrings();
+            else continue;
+            for (LineString way : ways) {
+                List<RideMapMatch.Position> road = new ArrayList<>();
+                for (Point point : way.coordinates()) {
+                    road.add(new RideMapMatch.Position(point.latitude(), point.longitude()));
+                }
+                if (road.size() > 1) {
+                    vertices += road.size();
+                    if (vertices > 60000) return roads;
+                    roads.add(road);
+                }
+            }
+        }
+        return roads;
+    }
+
+    private static void showRideTrace(Style style, RenderedRide trace) {
+        if (style == null) return;
+        GeoJsonSource track = style.getSourceAs(TRACK);
+        GeoJsonSource gaps = style.getSourceAs(GAPS);
+        if (track != null) track.setGeoJson(trace.lines());
+        if (gaps != null) gaps.setGeoJson(trace.gaps());
+    }
+
+    private record RenderedRide(FeatureCollection lines, FeatureCollection gaps) {
+        RenderedRide(RideMapMatch.Trace trace) {
+            this(rideLines(trace.lines()), rideLines(trace.gaps()));
+        }
+    }
+
+    private static FeatureCollection rideLines(List<List<RideMapMatch.Position>> lines) {
+        List<Feature> features = new ArrayList<>();
+        for (List<RideMapMatch.Position> line : lines) {
+            List<Point> coordinates = new ArrayList<>(line.size());
+            for (RideMapMatch.Position point : line) coordinates.add(Point.fromLngLat(point.longitude(), point.latitude()));
+            features.add(Feature.fromGeometry(LineString.fromLngLats(coordinates)));
+        }
+        return FeatureCollection.fromFeatures(features);
     }
 
     void fitRoute(boolean animated) {
@@ -200,6 +344,11 @@ final class CyclingRouteMap extends FrameLayout {
         Layer shade = style.getLayer("relief_hillshade_gentle");
         if (shade != null) shade.setProperties(hillshadeExaggeration(0.20f));
 
+        if (rideId != null) {
+            style.addSource(new GeoJsonSource(GAPS, FeatureCollection.fromFeatures(Collections.<Feature>emptyList())));
+            style.addLayer(new LineLayer("sriders-ride-gaps", GAPS).withProperties(
+                    lineColor(0xff55756f), lineWidth(2.5f), lineDasharray(new Float[]{2f, 2f})));
+        }
         style.addSource(new GeoJsonSource(TRACK, geometry.lines));
         style.addLayer(new LineLayer("sriders-track-outline", TRACK).withProperties(
                 lineColor(Color.WHITE), lineWidth(6.5f), lineCap(LINE_CAP_ROUND), lineJoin(LINE_JOIN_ROUND)));

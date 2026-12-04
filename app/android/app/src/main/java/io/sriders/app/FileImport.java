@@ -535,6 +535,7 @@ final class FileImport {
     /** Full-resolution statistics with bounded, progressively spaced preview points. */
     static final class Track {
         private final List<Sample> samples = new ArrayList<>();
+        private final int sampleLimit;
         private int stride = 1;
         private int segment;
         private int previousSegment = -1;
@@ -551,6 +552,14 @@ final class FileImport {
         double maxLatitude = -90;
         double minLongitude = 180;
         double maxLongitude = -180;
+
+        Track() {
+            this(LocalLibrary.MAX_PREVIEW_POINTS);
+        }
+
+        Track(int sampleLimit) {
+            this.sampleLimit = sampleLimit;
+        }
 
         void split() {
             segment++;
@@ -570,7 +579,7 @@ final class FileImport {
                     hasAscent = true;
                 }
             }
-            if (count % stride == 0 && samples.size() >= LocalLibrary.MAX_PREVIEW_POINTS) {
+            if (count % stride == 0 && samples.size() >= sampleLimit) {
                 int kept = 0;
                 for (int i = 0; i < samples.size(); i += 2) {
                     samples.set(kept++, samples.get(i));
@@ -593,7 +602,7 @@ final class FileImport {
             int lastSegment = -1;
             boolean appendLast = count > 0 && (count - 1) % stride != 0;
             int size = samples.size();
-            if (appendLast && size == LocalLibrary.MAX_PREVIEW_POINTS) {
+            if (appendLast && size == sampleLimit) {
                 size--;
             }
             for (int i = 0; i < size; i++) {
@@ -607,7 +616,7 @@ final class FileImport {
             return points;
         }
 
-        private static double distance(double lat, double lon, double nextLat, double nextLon) {
+        static double distance(double lat, double lon, double nextLat, double nextLon) {
             double halfLat = Math.sin(Math.toRadians(nextLat - lat) / 2);
             double halfLon = Math.sin(Math.toRadians(nextLon - lon) / 2);
             double chord = halfLat * halfLat + Math.cos(Math.toRadians(lat)) * Math.cos(Math.toRadians(nextLat))

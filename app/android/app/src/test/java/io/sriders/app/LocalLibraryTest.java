@@ -72,6 +72,7 @@ public final class LocalLibraryTest {
             routeAndArchive(library, root);
             workoutFormats(library);
             fitTypes(library);
+            rideMapGeometry(temp.resolve("ride-map.fit"));
             scheduleAndOrigins(temp.resolve("schedule-and-origins"));
             reconcileSchedule(temp.resolve("reconcile-schedule"));
             failuresAndInterruption(library, root);
@@ -167,6 +168,57 @@ public final class LocalLibraryTest {
         check(workout.workoutStepCount == 1 && workout.workoutSteps.get(0).durationSeconds == 75, "FIT workout overview");
         expect(ImportError.WRONG_KIND, () -> ingest(library, fit(4, false, 14), "ride.fit", Kind.ROUTE));
         expect(ImportError.UNSUPPORTED_FORMAT, () -> ingest(library, fit(2, false, 14), "settings.fit", null));
+    }
+
+    private static void rideMapGeometry(Path fixture) throws Exception {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        definition(body, 0, false, 0, 0, 1, 0);
+        body.writeBytes(new byte[]{0, 4});
+        definition(body, 1, false, 20, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85);
+        definition(body, 2, false, 21, 0, 1, 0, 1, 1, 0);
+        for (int i = 0; i < 1000; i++) {
+            if (i == 700) body.writeBytes(new byte[]{2, 0, 1, 2, 0, 0});
+            body.write(1);
+            value(body, ACTIVITY_START + i + (i >= 500 ? 25 : 0), 4, false);
+            value(body, 10000000 + i * 10, 4, false);
+            value(body, -5000000 + i * 20, 4, false);
+        }
+        byte[] bytes = fitFile(body, 14);
+        Files.write(fixture, bytes);
+        FileImport.Parsed preview = FitImport.parse(fixture, bytes.length);
+        FileImport.Parsed dense = FitImport.parseRideMap(fixture, bytes.length);
+        check(preview.points.size() <= LocalLibrary.MAX_PREVIEW_POINTS && dense.points.size() == 1000,
+                "ride map preserves dense GPS samples without growing the persisted preview");
+        check(dense.points.get(500).segmentStart && dense.points.get(700).segmentStart
+                && !dense.points.get(499).segmentStart && !dense.points.get(699).segmentStart,
+                "timestamp gaps and timer pauses break the displayed track");
+
+        RideMapMatch.Position corner = positionAt(40, 0);
+        List<RideMapMatch.Position> road = List.of(positionAt(0, 0), corner, positionAt(40, 55));
+        List<LocalLibrary.Point> observations = List.of(fixAt(8, 2, true), fixAt(37, 35, false),
+                fixAt(40, 45, true), fixAt(240, 50, false));
+        RideMapMatch.Trace aligned = RideMapMatch.align(observations, List.of(road), 0);
+        check(aligned.matchedLinks() == 1 && aligned.lines().get(0).stream().anyMatch(p ->
+                Math.abs(p.longitude() - corner.longitude()) < 1e-8 && Math.abs(p.latitude()) < 1e-8),
+                "map matching inserts the actual road corner");
+        check(aligned.gaps().size() == 2 && aligned.gaps().stream().allMatch(gap -> gap.size() == 2),
+                "explicit pause and long jump remain straight and separate");
+
+        List<LocalLibrary.Point> parallelFixes = List.of(fixAt(10, 6, true), fixAt(25, 6, false));
+        List<List<RideMapMatch.Position>> parallel = List.of(List.of(positionAt(0, 0), positionAt(50, 0)),
+                List.of(positionAt(0, 12), positionAt(50, 12)));
+        RideMapMatch.Trace uncertain = RideMapMatch.align(parallelFixes, parallel, 0);
+        check(uncertain.matchedLinks() == 0 && uncertain.lines().get(0).equals(
+                List.of(positionAt(10, 6), positionAt(25, 6))), "ambiguous parallel roads retain recorded GPS");
+    }
+
+    private static RideMapMatch.Position positionAt(double east, double north) {
+        return new RideMapMatch.Position(north / 111195, east / 111195);
+    }
+
+    private static LocalLibrary.Point fixAt(double east, double north, boolean segmentStart) {
+        RideMapMatch.Position position = positionAt(east, north);
+        return new LocalLibrary.Point(position.latitude(), position.longitude(), Double.NaN, segmentStart);
     }
 
     private static void scheduleAndOrigins(Path root) throws Exception {
@@ -506,6 +558,10 @@ public final class LocalLibraryTest {
             body.write(0);
             value(body, 75000, 4, big);
         }
+        return fitFile(body, header);
+    }
+
+    private static byte[] fitFile(ByteArrayOutputStream body, int header) {
         ByteArrayOutputStream fit = new ByteArrayOutputStream();
         fit.writeBytes(new byte[]{(byte) header, 0x20, 0, 0});
         value(fit, body.size(), 4, false);
