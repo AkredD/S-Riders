@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gatt_title">Diagnóstico Bluetooth del S510</string>
+    <string name="gatt_description">Busca un ciclocomputador vinculado a este teléfono y selecciónalo para consultar su lista de archivos.</string>
+    <string name="gatt_scan">Buscar un S510</string>
+    <string name="gatt_stop_scan">Detener la búsqueda</string>
+    <string name="gatt_ready">Todo listo</string>
+    <string name="gatt_permission">Esperando el permiso de Android</string>
+    <string name="gatt_nearby_denied">Permite el acceso a Dispositivos cercanos en los permisos de la aplicación para iniciar la búsqueda.</string>
+    <string name="gatt_location_denied">Esta versión de Android requiere permiso de ubicación precisa para buscar dispositivos Bluetooth.</string>
+    <string name="gatt_auto_blocked">La comprobación automática requiere un emulador de Android.</string>
+    <string name="gatt_no_bluetooth">Bluetooth LE no está disponible.</string>
+    <string name="gatt_bluetooth_off">Activa Bluetooth para iniciar la búsqueda.</string>
+    <string name="gatt_scanning">Buscando dispositivos S510…</string>
+    <string name="gatt_choose">Elige un S510</string>
+    <string name="gatt_no_devices">No se ha encontrado ningún S510 compatible</string>
+    <string name="gatt_connecting">Conectando con el dispositivo seleccionado…</string>
+    <string name="gatt_passed">Diagnóstico superado</string>
+    <string name="gatt_failed">Error en el diagnóstico</string>
+    <string name="gatt_bond_required">Vincula el S510 con este teléfono antes de realizar el diagnóstico.</string>
+    <string name="gatt_busy">El servicio de archivos del S510 está ocupado.</string>
+    <string name="gatt_output_empty">Los resultados aparecerán aquí.</string>
+    <string name="gatt_files_peer">Servicio de archivos del S510</string>
+    <string name="gatt_pick_device">%1$s · %2$d dBm</string>
+</resources>

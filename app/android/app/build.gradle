@@ -25,6 +25,22 @@ android {
             applicationIdSuffix '.bridge'
             versionNameSuffix '-s510-bridge'
         }
+        gattDebug {
+            initWith debug
+            applicationIdSuffix '.gatt'
+            versionNameSuffix '-s510-gatt'
+        }
+        gattPeerDebug {
+            initWith debug
+            applicationIdSuffix '.gattpeer'
+            versionNameSuffix '-s510-gatt-peer'
+        }
+    }
+
+    sourceSets {
+        bridgeDebug.java.srcDir 'src/s510Files/java'
+        gattDebug.java.srcDir 'src/s510Files/java'
+        gattPeerDebug.java.srcDir 'src/s510Files/java'
     }
 
     bundle {

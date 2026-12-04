@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gatt_title">S510 Bluetooth diagnostics</string>
+    <string name="gatt_description">Scan for a bike computer paired with this phone, then choose it to list its files.</string>
+    <string name="gatt_scan">Scan for an S510</string>
+    <string name="gatt_stop_scan">Stop scanning</string>
+    <string name="gatt_ready">Ready</string>
+    <string name="gatt_permission">Waiting for Android permission</string>
+    <string name="gatt_nearby_denied">Allow Nearby devices in app permissions to scan.</string>
+    <string name="gatt_location_denied">Allow precise location for Bluetooth scanning on this version of Android.</string>
+    <string name="gatt_auto_blocked">The automatic check requires an Android emulator.</string>
+    <string name="gatt_no_bluetooth">Bluetooth LE is unavailable.</string>
+    <string name="gatt_bluetooth_off">Turn on Bluetooth to scan.</string>
+    <string name="gatt_scanning">Scanning for S510 devices…</string>
+    <string name="gatt_choose">Choose an S510</string>
+    <string name="gatt_no_devices">No matching S510 found</string>
+    <string name="gatt_connecting">Connecting to the selected device…</string>
+    <string name="gatt_passed">Diagnostics passed</string>
+    <string name="gatt_failed">Diagnostics failed</string>
+    <string name="gatt_bond_required">Pair the S510 with this phone before running diagnostics.</string>
+    <string name="gatt_busy">The S510 file service is busy.</string>
+    <string name="gatt_output_empty">Results will appear here.</string>
+    <string name="gatt_files_peer">S510 Files service</string>
+    <string name="gatt_pick_device">%1$s · %2$d dBm</string>
+</resources>
