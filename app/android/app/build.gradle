@@ -19,6 +19,14 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    buildTypes {
+        bridgeDebug {
+            initWith debug
+            applicationIdSuffix '.bridge'
+            versionNameSuffix '-s510-bridge'
+        }
+    }
+
     bundle {
         language {
             enableSplit = false

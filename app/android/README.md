@@ -24,6 +24,17 @@ Each import keeps a private copy of the original. Archiving hides a record from 
 
 [Screen and acceptance plan](ANDROID-PLAN.ru.md) · [Android Gradle Plugin compatibility](https://developer.android.com/build/releases/agp-8-9-0-release-notes)
 
+## S510 simulator bridge
+
+The separate `bridgeDebug` APK tests synthetic files on the native S510 model from an Android Emulator. It has its own application ID and its HTTP transport is confined to this build type. Run with the simulator already listening on the host's loopback interface.
+
+```sh
+./gradlew :app:assembleBridgeDebug :app:lintBridgeDebug
+./bridge-smoke.sh emulator-5560 15104
+```
+
+The runner installs only the bridge APK, uses `adb reverse` for scene controls, and saves the smoke log and validated synthetic ride under `build/s510-bridge-results`. Control and Data values go to `10.0.2.2:15104`. See the [transport contract and acceptance matrix](S510-BRIDGE.ru.md).
+
 ## Assets
 
 The bundled Valsaín raster is from [Mapa MTN España, IGN España](https://api-maps.ign.es/collections/mtn_rasterizado?f=html), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Barlow Semi Condensed Bold is available under the [SIL Open Font License](app/src/main/assets/licences/barlow-ofl.txt).

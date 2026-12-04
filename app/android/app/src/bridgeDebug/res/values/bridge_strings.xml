@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bridge_title">S510 simulator check</string>
+    <string name="bridge_description">This debug build transfers synthetic FIT files, checks a dropped connection and records a simulator ride.</string>
+    <string name="bridge_endpoint">Files at 10.0.2.2:%1$d. Simulator controls use adb reverse.</string>
+    <string name="bridge_run">Run simulator check</string>
+    <string name="bridge_ready">Ready</string>
+    <string name="bridge_running">Checking simulator…</string>
+    <string name="bridge_passed">Simulator check passed</string>
+    <string name="bridge_failed">Simulator check failed</string>
+    <string name="bridge_output_empty">Results will appear here.</string>
+</resources>

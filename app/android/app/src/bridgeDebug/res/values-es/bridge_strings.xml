@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bridge_title">Comprobación del simulador S510</string>
+    <string name="bridge_description">Esta compilación de depuración transfiere archivos FIT sintéticos, comprueba la recuperación tras una desconexión y graba una salida en el simulador.</string>
+    <string name="bridge_endpoint">Archivos en 10.0.2.2:%1$d. Los controles del simulador usan adb reverse.</string>
+    <string name="bridge_run">Comprobar el simulador</string>
+    <string name="bridge_ready">Todo listo</string>
+    <string name="bridge_running">Comprobando el simulador…</string>
+    <string name="bridge_passed">Comprobación superada</string>
+    <string name="bridge_failed">Error en la comprobación</string>
+    <string name="bridge_output_empty">Los resultados aparecerán aquí.</string>
+</resources>

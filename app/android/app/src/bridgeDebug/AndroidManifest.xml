@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="S-Riders S510 Bridge"
+        android:networkSecurityConfig="@xml/s510_bridge_network"
+        tools:replace="android:label">
+        <activity android:name="io.sriders.app.MainActivity" tools:node="remove" />
+        <provider android:name="io.sriders.app.ShareProvider" tools:node="remove" />
+        <activity
+            android:name="io.sriders.bridge.BridgeActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
