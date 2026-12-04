@@ -173,7 +173,8 @@ lane_H() {  # the host
         want=$(echo "$1" | sed -E 's/.*_lost([0-9]+)\.img$/\1/')
         case "$fs" in
             fsck_msdos*) ok=206
-                allow='^\*\* |^Warning: Found orphan cluster\(s\)$|^Fix\?$|^: no$|^Warning: Found [0-9]+ orphaned clusters$|^Warning: [0-9]+ files, .* free \([0-9]+ clusters\)$'
+                # macOS versions print the reply on its own line or after "Fix?".
+                allow='^\*\* |^Warning: Found orphan cluster\(s\)$|^Fix\?( no)?$|^: no$|^Warning: Found [0-9]+ orphaned clusters$|^Warning: [0-9]+ files, .* free \([0-9]+ clusters\)$'
                 got=$(sed -nE 's/^Warning: Found ([0-9]+) orphaned clusters$/\1/p' "$3");;
             *) ok=1
                 allow='^fsck\.fat |^Reclaimed [0-9]+ unused clusters .* in 1 chain\.$|^Free cluster summary wrong .*$|^  Auto-correcting\.$|^Leaving filesystem unchanged\.$|: [0-9]+ files, [0-9]+/[0-9]+ clusters$'
