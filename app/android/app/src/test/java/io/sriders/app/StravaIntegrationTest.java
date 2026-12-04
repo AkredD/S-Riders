@@ -23,6 +23,7 @@ public final class StravaIntegrationTest {
     public static void main(String[] args) throws Exception {
         routeLinks();
         callbackAndExchange();
+        reportsTokenExchangeFailureAfterBrowserReturn();
         declinedAndCancelled();
         paginationAndRefresh();
         invalidRefresh();
@@ -74,12 +75,31 @@ public final class StravaIntegrationTest {
         check(callback(redirect, "state=" + state + "&code=x&scope=read", "unrelated.invalid").startsWith("HTTP/1.1 400"));
         check(calls.get() == 0 && !store.exists());
         String result = callback(redirect, "state=" + state + "&code=sample-code&scope=read%2Cread_all", null);
-        check(result.startsWith("HTTP/1.1 200") && !result.contains(state) && !result.contains("sample-code"));
+        check(result.startsWith("HTTP/1.1 200") && result.contains("scheme=sriders;package=io.sriders.app")
+                && !result.contains(state) && !result.contains("sample-code") && !result.contains(SECRET));
         work.get(5, TimeUnit.SECONDS);
         check(store.exists() && "141".equals(store.load().athleteId) && calls.get() == 2);
         expect(IOException.class, () -> api.finishAuthorization(login));
         api.disconnect();
         check(!store.exists() && calls.get() == 3);
+    }
+
+    private static void reportsTokenExchangeFailureAfterBrowserReturn() throws Exception {
+        Memory store = new Memory();
+        StravaIntegration api = new StravaIntegration(store, (u, b, f, l) -> bytes("{}"));
+        StravaIntegration.Authorization login = api.beginAuthorization(CLIENT, SECRET);
+        URI browser = URI.create(login.browserUrl);
+        URI redirect = URI.create(query(browser, "redirect_uri"));
+        FutureTask<Void> job = start(api, login);
+        check(callback(redirect, "state=" + query(browser, "state") + "&code=sample-code&scope=read", null)
+                .contains("Open S-Riders"));
+        try {
+            job.get(5, TimeUnit.SECONDS);
+            throw new AssertionError("Expected a token exchange failure.");
+        } catch (ExecutionException error) {
+            check(error.getCause() instanceof StravaIntegration.AuthorizationFailure failure
+                    && failure.step == StravaIntegration.AuthorizationStep.TOKEN_EXCHANGE && !store.exists());
+        }
     }
 
     private static void declinedAndCancelled() throws Exception {

@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.os.StatFs;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
+import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -239,6 +240,16 @@ final class UiSession {
     void open(Screen screen) {
         pages.addLast(new Page(screen, null));
         notice = null;
+        changed();
+    }
+
+    void showIntegrations() {
+        Page current = page();
+        if (tab == Tab.SETTINGS && current != null && current.screen == Screen.INTEGRATIONS) return;
+        tab = Tab.SETTINGS;
+        pages.clear();
+        pages.addLast(new Page(Screen.INTEGRATIONS, null));
+        detail = null;
         changed();
     }
 
@@ -777,9 +788,21 @@ final class UiSession {
         STRAVA_IO.execute(() -> {
             try {
                 action.run();
+            } catch (StravaIntegration.AuthorizationFailure error) {
+                Log.w("SRidersStrava", "Authorization step=" + error.step + " http=" + error.httpStatus()
+                        + " kind=" + error.getCause().getClass().getSimpleName());
+                int message = switch (error.step) {
+                    case CALLBACK -> R.string.strava_callback_error;
+                    case TOKEN_EXCHANGE -> R.string.strava_token_error;
+                    case ATHLETE -> R.string.strava_profile_error;
+                    case LOCAL_STORAGE -> R.string.strava_storage_error;
+                };
+                finishStrava(true, message);
             } catch (StravaIntegration.AuthorizationDeniedException error) {
+                Log.w("SRidersStrava", "Authorization did not complete before cancellation or timeout.");
                 finishStrava(true, R.string.strava_authorization_denied);
             } catch (StravaIntegration.AuthenticationException error) {
+                Log.w("SRidersStrava", "Strava authentication rejected.");
                 finishStrava(true, R.string.strava_auth_error);
             } catch (StravaIntegration.RateLimitException limited) {
                 finishStrava(true, R.string.strava_rate_limit);

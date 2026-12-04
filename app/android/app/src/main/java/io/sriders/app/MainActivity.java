@@ -141,6 +141,10 @@ public final class MainActivity extends Activity {
     private void consumeInboundIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && Uri.parse("sriders://authorization/strava").equals(intent.getData())) {
+            session.showIntegrations();
+            return;
+        }
         if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) return;
         if (Intent.ACTION_SEND.equals(action) && "text/plain".equals(intent.getType())) {
             CharSequence shared = null;

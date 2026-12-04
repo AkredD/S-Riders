@@ -105,6 +105,10 @@
     <string name="strava_auth_error">Strava rejected the connection. Check the API credentials or reconnect.</string>
     <string name="strava_rate_limit">Strava limited requests. Try again later.</string>
     <string name="strava_request_error">Could not complete the Strava request. Try again.</string>
+    <string name="strava_callback_error">Could not complete the browser return. Start the Strava sign-in again.</string>
+    <string name="strava_token_error">Strava returned to the phone, but the token exchange failed.</string>
+    <string name="strava_profile_error">Strava issued tokens, but S-Riders could not read the athlete profile.</string>
+    <string name="strava_storage_error">Strava authorized the connection, but the phone could not save it.</string>
     <string name="intervals">Intervals.icu</string>
     <string name="intervals_body">Import cycling workouts scheduled for the next 14 calendar days into Workouts.</string>
     <string name="intervals_key_title">Connect to Intervals.icu</string>

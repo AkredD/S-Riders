@@ -105,6 +105,10 @@
     <string name="strava_auth_error">Strava ha rechazado la conexión. Comprueba las credenciales de la API o vuelve a conectar.</string>
     <string name="strava_rate_limit">Strava ha limitado las solicitudes. Inténtalo más tarde.</string>
     <string name="strava_request_error">No se ha podido completar la solicitud de Strava. Inténtalo de nuevo.</string>
+    <string name="strava_callback_error">No se ha podido completar el regreso desde el navegador. Vuelve a iniciar sesión en Strava.</string>
+    <string name="strava_token_error">Strava ha vuelto al teléfono, pero ha fallado el intercambio de tokens.</string>
+    <string name="strava_profile_error">Strava ha emitido tokens, pero S-Riders no ha podido leer el perfil del atleta.</string>
+    <string name="strava_storage_error">Strava ha autorizado la conexión, pero el teléfono no ha podido guardarla.</string>
     <string name="intervals">Intervals.icu</string>
     <string name="intervals_body">Importa en Entrenos las sesiones de ciclismo programadas para los próximos 14 días naturales.</string>
     <string name="intervals_key_title">Conectar con Intervals.icu</string>

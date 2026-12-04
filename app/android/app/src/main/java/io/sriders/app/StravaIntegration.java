@@ -94,6 +94,32 @@ final class StravaIntegration {
         AuthorizationDeniedException() { super("Strava authorization was declined."); }
     }
 
+    enum AuthorizationStep { CALLBACK, TOKEN_EXCHANGE, ATHLETE, LOCAL_STORAGE }
+
+    static final class AuthorizationFailure extends IOException {
+        private static final long serialVersionUID = 1L;
+        final AuthorizationStep step;
+
+        AuthorizationFailure(AuthorizationStep step, Exception failure) {
+            super("Strava authorization failed.", failure);
+            this.step = step;
+        }
+
+        int httpStatus() {
+            return getCause() instanceof HttpFailure failure ? failure.status : 0;
+        }
+    }
+
+    private static final class HttpFailure extends IOException {
+        private static final long serialVersionUID = 1L;
+        final int status;
+
+        HttpFailure(int status) {
+            super("Unexpected Strava HTTP response.");
+            this.status = status;
+        }
+    }
+
     static final class Route {
         final String id;
         final String name;
@@ -136,6 +162,7 @@ final class StravaIntegration {
             if (authorization.claimed || authorization.closed) throw new AuthorizationDeniedException();
             authorization.claimed = true;
         }
+        AuthorizationStep step = AuthorizationStep.CALLBACK;
         try (Authorization flow = authorization) {
             String code;
             try {
@@ -147,17 +174,24 @@ final class StravaIntegration {
             flow.server.close();
             synchronized (LOCK) {
                 if (flow.closed || generation != flow.generation) throw new AuthorizationDeniedException();
+                step = AuthorizationStep.TOKEN_EXCHANGE;
                 JSONObject json = tokenRequest(flow.clientId, flow.clientSecret, "authorization_code", "code", code);
                 Tokens tokens = tokensFrom(json, flow.clientId, flow.clientSecret, null);
                 if (tokens.athleteId.isEmpty()) {
+                    step = AuthorizationStep.ATHLETE;
                     JSONObject athlete = object(request("/api/v3/athlete", tokens.access, null, JSON_LIMIT));
                     tokens.athleteId = exactId(athlete.optString("id", ""));
                 }
                 synchronized (flow) {
                     if (flow.closed) throw new AuthorizationDeniedException();
+                    step = AuthorizationStep.LOCAL_STORAGE;
                     store.save(tokens);
                 }
             }
+        } catch (AuthorizationDeniedException | AuthenticationException | RateLimitException known) {
+            throw known;
+        } catch (IOException | RuntimeException error) {
+            throw new AuthorizationFailure(step, error);
         }
     }
 
@@ -328,7 +362,7 @@ final class StravaIntegration {
             if (url.getPath().endsWith("/export_gpx") && (status == 403 || status == 404 || status == 410)) {
                 throw new RouteUnavailableException();
             }
-            if (status < 200 || status >= 300) throw new IOException("Strava request failed (HTTP " + status + ").");
+            if (status < 200 || status >= 300) throw new HttpFailure(status);
             long size = connection.getContentLengthLong();
             if (size > limit) throw new IOException("Strava response is too large.");
             try (InputStream in = connection.getInputStream()) {
@@ -476,9 +510,15 @@ final class StravaIntegration {
         }
 
         private static void reply(Socket client, boolean accepted) {
-            String message = accepted ? "Return to S-Riders to see the result." : "This callback was not accepted.";
+            String message = accepted
+                    ? "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\">"
+                        + "<title>S-Riders</title><h1>Strava returned to your phone</h1>"
+                        + "<p>Open S-Riders to see the connection status.</p>"
+                        + "<p><a href=\"intent://authorization/strava#Intent;scheme=sriders;package=io.sriders.app;end\">"
+                        + "Open S-Riders</a></p>"
+                    : "This callback was not accepted.";
             String response = "HTTP/1.1 " + (accepted ? "200 OK" : "400 Bad Request")
-                    + "\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n"
+                    + "\r\nContent-Type: " + (accepted ? "text/html" : "text/plain") + "; charset=utf-8\r\nCache-Control: no-store\r\n"
                     + "Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\n"
                     + "Connection: close\r\nContent-Length: " + message.length() + "\r\n\r\n" + message;
             try {
