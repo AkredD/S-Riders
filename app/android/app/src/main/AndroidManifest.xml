@@ -9,6 +9,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.SRiders">
+        <activity android:name=".RouteMapActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

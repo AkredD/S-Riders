@@ -1,19 +1,15 @@
 package io.sriders.app;
 
-import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.widget.TextView;
-import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.Future;
 
-/** Fixed route viewport with a network basemap and a self-contained offline preview. */
+/** Fixed offline route preview while the cycling basemap loads or is unavailable. */
 final class RoutePreviewView extends View {
     // EPSG:3857 bounds of the bundled Valsaín image. https://proj.org/operations/projections/webmerc.html
     private static final double WORLD_METERS = 2 * Math.PI * 6378137;
@@ -27,9 +23,8 @@ final class RoutePreviewView extends View {
     private final TextView label;
     private final List<LocalLibrary.Point> points;
     private final Drawable terrain;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path track = new Path();
-    private final RectF tileBounds = new RectF();
     private final double[] x;
     private final double[] y;
     private final boolean canUseMercator;
@@ -42,10 +37,6 @@ final class RoutePreviewView extends View {
     private double west;
     private double scaleY;
     private float startX, startY, endX, endY;
-    private Viewport online;
-    private List<TopographicTiles.Tile> tiles;
-    private Future<?> pending;
-    private int generation;
 
     RoutePreviewView(Ui ui, LocalLibrary.Entry entry, TextView label) {
         super(ui.context);
@@ -110,30 +101,12 @@ final class RoutePreviewView extends View {
                 && minX >= WEST && maxX <= EAST && minY >= NORTH && maxY <= SOUTH;
     }
 
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (getWidth() > 0 && getHeight() > 0) loadTiles();
-    }
-
-    @Override protected void onDetachedFromWindow() {
-        cancelLoad();
-        super.onDetachedFromWindow();
-    }
-
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         setOffline();
-        if (isAttachedToWindow()) loadTiles();
-    }
-
-    private void cancelLoad() {
-        generation++;
-        if (pending != null) pending.cancel(true);
-        pending = null;
     }
 
     private void setOffline() {
-        tiles = null;
         if (terrain != null) {
             float resize = Math.min(getWidth() / 720f, getHeight() / 457f);
             int width = Math.round(720 * resize);
@@ -161,34 +134,6 @@ final class RoutePreviewView extends View {
                 Math.max(1, getHeight() - ui.dp(32)) / Math.max(maxY - minY, 1e-8)));
     }
 
-    private void loadTiles() {
-        cancelLoad();
-        if (points.isEmpty() || !canUseMercator || getWidth() <= 0 || getHeight() <= 0) return;
-        Viewport viewport = new Viewport();
-        if (viewport.count() == 0 || viewport.count() > TopographicTiles.MAX_VIEW_TILES) return;
-        int request = generation;
-        Context app = getContext().getApplicationContext();
-        pending = TopographicTiles.IO.submit(() -> {
-            try {
-                List<TopographicTiles.Tile> loaded = TopographicTiles.load(app, viewport.zoom,
-                        viewport.left, viewport.top, viewport.right, viewport.bottom);
-                post(() -> {
-                    if (generation != request || !isAttachedToWindow()) return;
-                    online = viewport;
-                    tiles = loaded;
-                    scale = scaleY = viewport.scale;
-                    west = viewport.west;
-                    north = viewport.north;
-                    layOutTrack();
-                    label.setText(R.string.route_map_credit);
-                    invalidate();
-                });
-            } catch (IOException | RuntimeException ignored) {
-                // The offline track remains visible with attribution for the bundled map, if present.
-            }
-        });
-    }
-
     private void layOutTrack() {
         track.reset();
         for (int i = 0; i < points.size(); i++) {
@@ -207,15 +152,7 @@ final class RoutePreviewView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (tiles != null) {
-            for (TopographicTiles.Tile tile : tiles) {
-                float left = (float) ((tile.x / online.world - west) * scale);
-                float top = (float) ((tile.y / online.world - north) * scale);
-                float span = (float) (scale / online.world);
-                tileBounds.set(left, top, left + span, top + span);
-                canvas.drawBitmap(tile.bitmap, null, tileBounds, paint);
-            }
-        } else if (terrain != null) {
+        if (terrain != null) {
             terrain.draw(canvas);
         } else {
             paint.setColor(ui.line);
@@ -228,7 +165,7 @@ final class RoutePreviewView extends View {
             }
         }
         if (points.isEmpty()) return;
-        boolean basemap = tiles != null || terrain != null;
+        boolean basemap = terrain != null;
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStyle(Paint.Style.STROKE);
@@ -253,30 +190,4 @@ final class RoutePreviewView extends View {
         paint.setStyle(Paint.Style.FILL);
     }
 
-    private final class Viewport {
-        final int zoom;
-        final double world;
-        final double scale;
-        final double west;
-        final double north;
-        final int left, top, right, bottom;
-
-        Viewport() {
-            double desired = fitScale();
-            double tileSize = ui.dp(256);
-            zoom = Math.max(0, Math.min(TopographicTiles.MAX_ZOOM, (int) Math.floor(Math.log(desired / tileSize) / Math.log(2))));
-            world = 1 << zoom;
-            scale = Math.min(desired, tileSize * world * 4);
-            west = (minX + maxX - getWidth() / scale) / 2;
-            north = (minY + maxY - getHeight() / scale) / 2;
-            left = (int) Math.floor(west * world);
-            top = Math.max(0, (int) Math.floor(north * world));
-            right = (int) Math.ceil((west + getWidth() / scale) * world) - 1;
-            bottom = Math.min((int) world - 1, (int) Math.ceil((north + getHeight() / scale) * world) - 1);
-        }
-
-        long count() {
-            return Math.max(0, right - left + 1L) * Math.max(0, bottom - top + 1L);
-        }
-    }
 }

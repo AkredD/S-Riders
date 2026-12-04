@@ -152,8 +152,15 @@ final class UiScreens {
         TextView label = ui.heading(text(tab.label), 35);
         heading.addView(label, new LinearLayout.LayoutParams(inlineAdd ? 0 : -1, -2, inlineAdd ? 1 : 0));
         if (tab == Tab.ROUTES || tab == Tab.WORKOUTS) {
-            Scope scope = tab == Tab.ROUTES ? Scope.ROUTES : Scope.WORKOUTS;
-            Button add = ui.action("+ " + text(R.string.add), false, () -> activity.openPicker(scope));
+            if (tab == Tab.ROUTES && session.stravaConfigured) {
+                Button refresh = ui.action(text(R.string.strava_sync), false, session::importStravaRoutes);
+                refresh.setEnabled(!session.stravaBusy);
+                LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-2, -2);
+                if (!inlineAdd) refreshParams.topMargin = ui.dp(6);
+                heading.addView(refresh, refreshParams);
+            }
+            Runnable startImport = tab == Tab.ROUTES ? activity::chooseRouteSource : () -> activity.openPicker(Scope.WORKOUTS);
+            Button add = ui.action("+ " + text(R.string.add), true, startImport);
             add.setEnabled(session.importing == 0);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
             if (inlineAdd) params.setMarginStart(ui.dp(9));
@@ -274,7 +281,7 @@ final class UiScreens {
             libraryEmpty(content, Tab.forKind(kind));
             ui.gap(content, 12);
             action(content, text(R.string.add), true,
-                    () -> activity.openPicker(kind == Kind.ROUTE ? Scope.ROUTES : Scope.WORKOUTS));
+                    kind == Kind.ROUTE ? activity::chooseRouteSource : () -> activity.openPicker(Scope.WORKOUTS));
         } else {
             String selected = session.selection(kind);
             for (Entry entry : active) {
@@ -418,9 +425,6 @@ final class UiScreens {
         if (session.stravaConfigured) {
             strava.addView(ui.label(text(R.string.strava_connected), 14, ui.accent, true));
             ui.gap(strava, 7);
-            Button sync = action(strava, text(R.string.strava_sync), true, session::importStravaRoutes);
-            sync.setEnabled(!session.stravaBusy);
-            ui.gap(strava, 7);
         } else {
             Button connect = action(strava, text(R.string.strava_connect), true, activity::promptStravaConnection);
             connect.setEnabled(!session.stravaBusy);
@@ -430,14 +434,7 @@ final class UiScreens {
             action(strava, text(R.string.strava_cancel_login), false, session::cancelStravaLogin);
             ui.gap(strava, 7);
         }
-        action(strava, text(R.string.strava_import_link), false, activity::promptStravaRouteLink);
-        ui.gap(strava, 7);
-        action(strava, text(R.string.strava_open_routes), false, activity::openStravaRoutes);
-        ui.gap(strava, 7);
-        Button importGpx = action(strava, text(R.string.strava_import_gpx), false, () -> activity.openPicker(Scope.ROUTES));
-        importGpx.setEnabled(session.importing == 0);
         if (session.stravaConfigured) {
-            ui.gap(strava, 7);
             Button disconnect = action(strava, text(R.string.strava_disconnect), false, session::disconnectStrava);
             disconnect.setEnabled(!session.stravaBusy);
         }
@@ -620,10 +617,12 @@ final class UiScreens {
         section(content, R.string.route_preview);
         TextView attribution = ui.label("", 12, ui.muted, false);
         attribution.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        RoutePreviewView track = new RoutePreviewView(ui, entry, attribution);
+        CyclingRouteMap track = new CyclingRouteMap(ui, entry, attribution, false);
         content.addView(track, new LinearLayout.LayoutParams(-1, ui.dp(208)));
         ui.gap(content, 3);
         content.addView(attribution);
+        ui.gap(content, 6);
+        action(content, text(R.string.route_map_fullscreen), false, () -> activity.openRouteMap(entry.id));
         ui.gap(content, 13);
 
         section(content, R.string.elevation);

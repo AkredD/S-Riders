@@ -59,6 +59,10 @@ public final class MainActivity extends Activity {
     private Runnable renderCallback;
 
     @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(displayContext(base));
+    }
+
+    static Context displayContext(Context base) {
         SharedPreferences preferences = base.getSharedPreferences(UiSession.PREFERENCES, MODE_PRIVATE);
         String language = preferences.getString(UiSession.LANGUAGE, UiSession.SYSTEM);
         String appearance = preferences.getString(UiSession.APPEARANCE, UiSession.SYSTEM);
@@ -78,7 +82,7 @@ public final class MainActivity extends Activity {
             }
         }
         configuration.setLocales(new LocaleList(locale));
-        super.attachBaseContext(base.createConfigurationContext(configuration));
+        return base.createConfigurationContext(configuration);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -199,12 +203,24 @@ public final class MainActivity extends Activity {
         }
     }
 
-    void openStravaRoutes() {
-        if (!openBrowser("https://www.strava.com/athlete/routes")) session.report(true, R.string.strava_open_error);
-    }
-
     void openStravaRoute(String routeId) {
         if (!openBrowser("https://www.strava.com/routes/" + routeId)) session.report(true, R.string.strava_open_error);
+    }
+
+    void chooseRouteSource() {
+        if (session.importing > 0) return;
+        dialogBuilder().setTitle(R.string.add_route)
+                .setItems(new CharSequence[] {getText(R.string.strava_import_link), getText(R.string.route_file_source)},
+                        (dialog, choice) -> {
+                            if (choice == 0) promptStravaRouteLink();
+                            else openPicker(UiSession.Scope.ROUTES);
+                        })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    void openRouteMap(String entryId) {
+        startActivity(new Intent(this, RouteMapActivity.class).putExtra(RouteMapActivity.ENTRY_ID, entryId));
     }
 
     private boolean openBrowser(String url) {
@@ -380,7 +396,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 29) root.setForceDarkAllowed(false);
         getWindow().setBackgroundDrawable(new ColorDrawable(ui.card));
         setContentView(root);
-        fitSystemBars(root);
+        fitSystemBars(getWindow(), root, ui.dark);
         root.requestApplyInsets();
 
         Ui.MaxWidthColumn headerContainer = new Ui.MaxWidthColumn(this, ui.dp(780));
@@ -438,12 +454,11 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void fitSystemBars(View root) {
-        Window window = getWindow();
+    static void fitSystemBars(Window window, View root, boolean dark) {
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
-        int lightStatus = ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        int lightNav = ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int lightStatus = dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        int lightNav = dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         if (Build.VERSION.SDK_INT >= 29) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
@@ -454,7 +469,7 @@ public final class MainActivity extends Activity {
             if (controller != null) {
                 int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(ui.dark ? 0 : bars, bars);
+                controller.setSystemBarsAppearance(dark ? 0 : bars, bars);
             }
         } else {
             window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
