@@ -2,6 +2,7 @@ package io.sriders.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
@@ -42,6 +43,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_TODAY = 610;
     private static final int PICK_ROUTE = 611;
     private static final int PICK_WORKOUT = 612;
+    private static final int PICK_RIDE = 613;
     private static final Pattern STRAVA_ROUTE_LINK = Pattern.compile(
             "(?i)https://(?:www\\.)?strava\\.com/routes/[0-9]+(?=\\s|[/?#.,)]|$)");
 
@@ -188,6 +190,7 @@ public final class MainActivity extends Activity {
         switch (scope) {
             case ROUTES: request = PICK_ROUTE; break;
             case WORKOUTS: request = PICK_WORKOUT; break;
+            case RIDES: request = PICK_RIDE; break;
             default: request = PICK_TODAY; break;
         }
         // Document providers often report FIT and workout files as generic binary or text.
@@ -207,16 +210,77 @@ public final class MainActivity extends Activity {
         if (!openBrowser("https://www.strava.com/routes/" + routeId)) session.report(true, R.string.strava_open_error);
     }
 
-    void chooseRouteSource() {
-        if (session.importing > 0) return;
-        dialogBuilder().setTitle(R.string.add_route)
-                .setItems(new CharSequence[] {getText(R.string.strava_import_link), getText(R.string.route_file_source)},
-                        (dialog, choice) -> {
-                            if (choice == 0) promptStravaRouteLink();
-                            else openPicker(UiSession.Scope.ROUTES);
-                        })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    void chooseImportSource(UiSession.Scope scope) {
+        int title;
+        int formats;
+        switch (scope) {
+            case TODAY: title = R.string.import_action; formats = R.string.import_phone_formats; break;
+            case ROUTES: title = R.string.add_route; formats = R.string.import_route_formats; break;
+            case WORKOUTS: title = R.string.add_workout; formats = R.string.import_workout_formats; break;
+            case RIDES: title = R.string.add_ride; formats = R.string.import_ride_formats; break;
+            default: throw new IllegalArgumentException();
+        }
+        Dialog dialog = new Dialog(this, ui.dark ? android.R.style.Theme_Material_Dialog_NoActionBar
+                : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel = ui.column();
+        panel.setBackground(ui.background(ui.card, ui.line, 16));
+        panel.setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(14));
+        panel.addView(ui.heading(getText(title), 25));
+        ui.gap(panel, 13);
+        addImportChoice(panel, dialog, R.string.import_file_source, getText(formats), Ui.Icon.STORAGE,
+                session.importing == 0, () -> openPicker(scope));
+        if (scope == UiSession.Scope.TODAY || scope == UiSession.Scope.ROUTES) {
+            addImportChoice(panel, dialog, R.string.strava_import_link, getText(R.string.strava_link_choice),
+                    Ui.Icon.ROUTES, true, this::promptStravaRouteLink);
+        }
+        if (scope == UiSession.Scope.ROUTES && session.stravaConfigured) {
+            addImportChoice(panel, dialog, R.string.strava_sync, getText(R.string.strava_sync_choice),
+                    Ui.Icon.INTEGRATIONS, !session.stravaBusy, session::importStravaRoutes);
+        }
+        if (scope == UiSession.Scope.WORKOUTS && session.intervalsConfigured) {
+            addImportChoice(panel, dialog, R.string.intervals_sync,
+                    getString(R.string.intervals_workout_choice, UiSession.INTERVALS_LOOKAHEAD_DAYS),
+                    Ui.Icon.INTEGRATIONS, !session.intervalsBusy, session::importIntervalsWorkouts);
+        }
+        if (scope == UiSession.Scope.RIDES && session.intervalsConfigured) {
+            addImportChoice(panel, dialog, R.string.intervals_ride_import,
+                    getString(R.string.history_import, UiSession.INTERVALS_HISTORY_DAYS),
+                    Ui.Icon.INTEGRATIONS, !session.intervalsBusy, session::importIntervalsRides);
+        }
+        ui.gap(panel, 4);
+        Button cancel = ui.action(getText(android.R.string.cancel), false, dialog::dismiss);
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-2, -2);
+        cancelParams.gravity = Gravity.END;
+        panel.addView(cancel, cancelParams);
+
+        ScrollView holder = new ScrollView(this);
+        holder.setVerticalScrollBarEnabled(false);
+        holder.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        dialog.setContentView(holder);
+        dialog.setTitle(title);
+        dialog.setCanceledOnTouchOutside(true);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        dialog.show();
+        int width = Math.min(440, getResources().getConfiguration().screenWidthDp - 32);
+        window.setLayout(ui.dp(width), LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void addImportChoice(LinearLayout panel, Dialog dialog, int title, CharSequence detail, Ui.Icon icon,
+            boolean available, Runnable action) {
+        View row = ui.entryView(getText(title), detail, icon, false, () -> {
+            dialog.dismiss();
+            action.run();
+        });
+        row.setBackground(ui.interactive(ui.surface, ui.line, 10));
+        row.setPaddingRelative(ui.dp(12), ui.dp(11), ui.dp(10), ui.dp(11));
+        row.setMinimumHeight(ui.dp(64));
+        row.setEnabled(available);
+        if (!available) row.setAlpha(0.55f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = ui.dp(8);
+        panel.addView(row, params);
     }
 
     void openRouteMap(String entryId) {
@@ -274,7 +338,7 @@ public final class MainActivity extends Activity {
         LinearLayout form = dialogForm();
         form.addView(link, new LinearLayout.LayoutParams(-1, -2));
         builder.setTitle(R.string.strava_import_link).setView(form).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.import_file, (dialog, which) -> {
+                .setPositiveButton(R.string.import_action, (dialog, which) -> {
                     String address = link.getText().toString().trim();
                     if (!address.isEmpty()) session.importStravaLink(address);
                 }).show();
@@ -340,6 +404,7 @@ public final class MainActivity extends Activity {
             case PICK_TODAY: scope = UiSession.Scope.TODAY; break;
             case PICK_ROUTE: scope = UiSession.Scope.ROUTES; break;
             case PICK_WORKOUT: scope = UiSession.Scope.WORKOUTS; break;
+            case PICK_RIDE: scope = UiSession.Scope.RIDES; break;
             default: return;
         }
         session.importFrom(data == null ? null : data.getData(), scope);

@@ -73,12 +73,21 @@ final class UiSession {
     }
 
     enum Scope {
-        TODAY(null), ROUTES(Kind.ROUTE), WORKOUTS(Kind.WORKOUT), INBOUND(null);
+        TODAY(null), ROUTES(Kind.ROUTE), WORKOUTS(Kind.WORKOUT), RIDES(Kind.RIDE), INBOUND(null);
 
         final Kind kind;
 
         Scope(Kind kind) {
             this.kind = kind;
+        }
+
+        static Scope forKind(Kind kind) {
+            switch (kind) {
+                case ROUTE: return ROUTES;
+                case WORKOUT: return WORKOUTS;
+                case RIDE: return RIDES;
+            }
+            throw new IllegalArgumentException();
         }
     }
 
@@ -118,7 +127,7 @@ final class UiSession {
     private static final String WORKOUT_PLAN = "plan.workout";
     private static final String INTERVALS_SYNC_DAY = "intervals.workouts.syncedDay";
     private static final long LOW_STORAGE_BYTES = 512L * 1024 * 1024;
-    private static final int INTERVALS_LOOKAHEAD_DAYS = 14;
+    static final int INTERVALS_LOOKAHEAD_DAYS = 14;
     static final int INTERVALS_HISTORY_DAYS = 30;
     private static final int MAX_CONSECUTIVE_DOWNLOAD_ERRORS = 3;
     private static final long AUTO_IMPORT_INTERVAL_MS = TimeUnit.MINUTES.toMillis(30);

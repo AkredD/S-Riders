@@ -150,6 +150,11 @@ final class Ui {
 
     void entry(LinearLayout parent, CharSequence title, CharSequence summary, Icon leading,
             boolean selected, Runnable click) {
+        parent.addView(entryView(title, summary, leading, selected, click), new LinearLayout.LayoutParams(-1, -2));
+        divider(parent);
+    }
+
+    View entryView(CharSequence title, CharSequence summary, Icon leading, boolean selected, Runnable click) {
         LinearLayout view = new EntryView(context);
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setGravity(Gravity.CENTER_VERTICAL);
@@ -167,8 +172,7 @@ final class Ui {
         view.setSelected(selected);
         view.setFocusable(true);
         view.setOnClickListener(v -> click.run());
-        parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
-        divider(parent);
+        return view;
     }
 
     private static final class EntryView extends LinearLayout {

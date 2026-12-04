@@ -1,7 +1,10 @@
 package io.sriders.app;
 
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.text.format.DateFormat;
 import android.text.format.Formatter;
 import android.view.Gravity;
@@ -131,9 +134,8 @@ final class UiScreens {
             String info = entry.durationSeconds >= 0 ? name + " · " + duration(entry.durationSeconds) : name;
             ui.entry(plan, text(R.string.workout), info, Ui.Icon.WORKOUTS, false, () -> session.openScheduled(workout));
         }
-        ui.entry(plan, text(R.string.import_file), text(R.string.import_short), Ui.Icon.STORAGE, false, () -> {
-            if (session.importing == 0) activity.openPicker(Scope.TODAY);
-        });
+        ui.entry(plan, text(R.string.import_action), text(R.string.import_choices), Ui.Icon.STORAGE,
+                false, () -> activity.chooseImportSource(Scope.TODAY));
         plan.removeViewAt(plan.getChildCount() - 1);
         content.addView(plan, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -151,22 +153,11 @@ final class UiScreens {
         LinearLayout heading = inlineAdd ? ui.row() : ui.column();
         TextView label = ui.heading(text(tab.label), 35);
         heading.addView(label, new LinearLayout.LayoutParams(inlineAdd ? 0 : -1, -2, inlineAdd ? 1 : 0));
-        if (tab == Tab.ROUTES || tab == Tab.WORKOUTS) {
-            if (tab == Tab.ROUTES && session.stravaConfigured) {
-                Button refresh = ui.action(text(R.string.strava_sync), false, session::importStravaRoutes);
-                refresh.setEnabled(!session.stravaBusy);
-                LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-2, -2);
-                if (!inlineAdd) refreshParams.topMargin = ui.dp(6);
-                heading.addView(refresh, refreshParams);
-            }
-            Runnable startImport = tab == Tab.ROUTES ? activity::chooseRouteSource : () -> activity.openPicker(Scope.WORKOUTS);
-            Button add = ui.action("+ " + text(R.string.add), true, startImport);
-            add.setEnabled(session.importing == 0);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-            if (inlineAdd) params.setMarginStart(ui.dp(9));
-            else params.topMargin = ui.dp(6);
-            heading.addView(add, params);
-        }
+        Button add = ui.action("+ " + text(R.string.add), true, () -> activity.chooseImportSource(Scope.forKind(tab.kind)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        if (inlineAdd) params.setMarginStart(ui.dp(9));
+        else params.topMargin = ui.dp(6);
+        heading.addView(add, params);
         content.addView(heading, new LinearLayout.LayoutParams(-1, -2));
         ui.gap(content, 14);
         status(content);
@@ -280,8 +271,7 @@ final class UiScreens {
         if (active.isEmpty() && !session.loadingLibrary && !session.libraryFailed) {
             libraryEmpty(content, Tab.forKind(kind));
             ui.gap(content, 12);
-            action(content, text(R.string.add), true,
-                    kind == Kind.ROUTE ? activity::chooseRouteSource : () -> activity.openPicker(Scope.WORKOUTS));
+            action(content, text(R.string.add), true, () -> activity.chooseImportSource(Scope.forKind(kind)));
         } else {
             String selected = session.selection(kind);
             for (Entry entry : active) {
@@ -307,13 +297,15 @@ final class UiScreens {
                 false, () -> session.open(Screen.ARCHIVE));
         ui.gap(content, 17);
         section(content, R.string.preferences);
-        preferences(content, R.string.language, UiSession.LANGUAGE,
+        LinearLayout preferences = ui.panel();
+        preferences(preferences, R.string.language, UiSession.LANGUAGE,
                 new int[]{R.string.language_en, R.string.language_es}, new String[]{"en", "es"},
                 "es".equals(locale.getLanguage()) ? "es" : "en");
-        ui.gap(content, 12);
-        preferences(content, R.string.appearance, UiSession.APPEARANCE,
+        ui.gap(preferences, 15);
+        preferences(preferences, R.string.appearance, UiSession.APPEARANCE,
                 new int[]{R.string.system, R.string.light, R.string.dark},
                 new String[]{UiSession.SYSTEM, "light", "dark"}, UiSession.SYSTEM);
+        content.addView(preferences, new LinearLayout.LayoutParams(-1, -2));
         ui.gap(content, 11);
         ui.entry(content, text(R.string.about), text(R.string.app_name), Ui.Icon.ABOUT,
                 false, () -> session.open(Screen.ABOUT));
@@ -323,15 +315,16 @@ final class UiScreens {
             String fallback) {
         TextView groupLabel = ui.label(text(label), 15, ui.text, true);
         content.addView(groupLabel);
-        ui.gap(content, 4);
+        ui.gap(content, 7);
         String selected = session.preferences.getString(key, fallback);
         RadioGroup group = new RadioGroup(activity);
         group.setId(View.generateViewId());
         groupLabel.setLabelFor(group.getId());
-        boolean horizontal = activity.getResources().getConfiguration().fontScale <= 1.28f;
+        Configuration config = activity.getResources().getConfiguration();
+        boolean horizontal = config.screenWidthDp >= 340 && config.fontScale <= 1.3f;
         group.setOrientation(horizontal ? RadioGroup.HORIZONTAL : RadioGroup.VERTICAL);
-        group.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
-        group.setBackground(ui.background(ui.card, ui.line, 8));
+        group.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        group.setBackground(ui.background(ui.surface, ui.line, 10));
         int checkedId = View.NO_ID;
         for (int i = 0; i < titles.length; i++) {
             String value = values[i];
@@ -339,17 +332,22 @@ final class UiScreens {
             RadioButton button = new RadioButton(activity);
             button.setId(View.generateViewId());
             button.setText(text(titles[i]));
+            button.setAllCaps(false);
             button.setTextColor(checked ? ui.text : ui.muted);
-            button.setTextSize(13);
-            button.setGravity(Gravity.CENTER_VERTICAL);
-            button.setButtonTintList(ColorStateList.valueOf(checked ? ui.accent : ui.muted));
-            button.setMinHeight(ui.dp(48));
-            button.setPadding(0, ui.dp(3), ui.dp(1), ui.dp(3));
-            button.setBackground(ui.interactive(checked ? ui.active : ui.card,
-                    checked ? ui.accent : Color.TRANSPARENT, 6));
+            button.setTextSize(14);
+            button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            button.setGravity(Gravity.CENTER);
+            button.setButtonDrawable((Drawable) null);
+            button.setMinimumHeight(ui.dp(48));
+            button.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
+            button.setBackground(ui.interactive(checked ? ui.active : Color.TRANSPARENT,
+                    checked ? ui.accent : Color.TRANSPARENT, 7));
             RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(horizontal ? 0 : -1, -2,
                     horizontal ? 1 : 0);
-            params.setMarginEnd(ui.dp(2));
+            if (i > 0) {
+                if (horizontal) params.setMarginStart(ui.dp(3));
+                else params.topMargin = ui.dp(3);
+            }
             group.addView(button, params);
             if (checked) checkedId = button.getId();
             button.setOnClickListener(v -> activity.changePreference(key, value));
@@ -443,20 +441,10 @@ final class UiScreens {
         ui.gap(content, 10);
         LinearLayout intervals = ui.panel();
         intervals.addView(ui.heading(text(R.string.intervals), 17));
-        body(intervals, text(R.string.intervals_body));
+        if (!session.intervalsConfigured) body(intervals, text(R.string.intervals_body));
         ui.gap(intervals, 10);
         if (session.intervalsConfigured) {
             intervals.addView(ui.label(text(R.string.intervals_connected), 14, ui.accent, true));
-            ui.gap(intervals, 7);
-            Button importWorkouts = action(intervals, text(R.string.intervals_import), true, session::importIntervalsWorkouts);
-            importWorkouts.setEnabled(!session.intervalsBusy);
-            ui.gap(intervals, 7);
-            Button importRides = action(intervals, activity.getString(R.string.history_import, UiSession.INTERVALS_HISTORY_DAYS),
-                    false, session::importIntervalsRides);
-            importRides.setEnabled(!session.intervalsBusy);
-            ui.gap(intervals, 7);
-            Button replaceKey = action(intervals, text(R.string.intervals_replace_key), false, activity::promptIntervalsKey);
-            replaceKey.setEnabled(!session.intervalsBusy);
             ui.gap(intervals, 7);
             Button disconnect = action(intervals, text(R.string.intervals_disconnect), false, session::disconnectIntervals);
             disconnect.setEnabled(!session.intervalsBusy);
