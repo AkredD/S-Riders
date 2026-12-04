@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,10 +17,16 @@ import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import static io.sriders.app.LocalLibrary.Kind;
 
@@ -77,10 +84,16 @@ final class UiSession {
     static final class Page {
         final Screen screen;
         final String id;
+        final long eventId;
 
         Page(Screen screen, String id) {
+            this(screen, id, 0);
+        }
+
+        Page(Screen screen, String id, long eventId) {
             this.screen = screen;
             this.id = id;
+            this.eventId = eventId;
         }
     }
 
@@ -102,25 +115,37 @@ final class UiSession {
     static final String SYSTEM = "system";
     private static final String ROUTE_PLAN = "plan.route";
     private static final String WORKOUT_PLAN = "plan.workout";
+    private static final String INTERVALS_SYNC_DAY = "intervals.workouts.syncedDay";
     private static final long LOW_STORAGE_BYTES = 512L * 1024 * 1024;
     private static final int INTERVALS_LOOKAHEAD_DAYS = 14;
+    static final int INTERVALS_HISTORY_DAYS = 30;
     private static final int MAX_CONSECUTIVE_DOWNLOAD_ERRORS = 3;
+    private static final long AUTO_IMPORT_INTERVAL_MS = TimeUnit.MINUTES.toMillis(30);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService LOCAL_IO = Executors.newSingleThreadExecutor(runnable ->
             new Thread(runnable, "sriders-library"));
     private static final ExecutorService INTEGRATION_IO = Executors.newSingleThreadExecutor(runnable ->
             new Thread(runnable, "sriders-integrations"));
+    private static final ExecutorService STRAVA_IO = Executors.newSingleThreadExecutor(runnable ->
+            new Thread(runnable, "sriders-strava"));
 
     // The request can outlive an Activity. Only the foreground session receives its result.
     private static UiSession foregroundIntervalsSession;
     private static boolean intervalsRunning;
-    private static int intervalsLibraryRevision;
-    private static Notice deferredIntervalsNotice;
+    private static boolean stravaRunning;
+    private static volatile StravaIntegration.Authorization stravaAuthorization;
+    private static long nextIntervalsAutoAttempt;
+    private static long nextStravaAutoAttempt;
+    private static int integrationLibraryRevision;
+    private static Notice deferredIntegrationNotice;
+    private static String pendingStravaRouteId;
 
     final SharedPreferences preferences;
     final ArrayDeque<Page> pages = new ArrayDeque<>();
     Tab tab = Tab.TODAY;
     List<LocalLibrary.Entry> entries = Collections.emptyList();
+    List<LocalLibrary.ScheduledWorkout> schedule = Collections.emptyList();
+    private Map<String, LocalLibrary.Entry> entriesById = Collections.emptyMap();
     LocalLibrary.Entry detail;
     long availableBytes = -1;
     long totalBytes = -1;
@@ -132,27 +157,35 @@ final class UiSession {
     int saving;
     boolean intervalsConfigured;
     boolean intervalsBusy;
+    boolean stravaConfigured;
+    boolean stravaBusy;
     Notice notice;
     Runnable onChange;
 
     private final Context context;
     private final IntervalsIntegration intervals;
-    private int seenIntervalsLibraryRevision = intervalsLibraryRevision;
+    private final StravaIntegration strava;
+    private int seenIntegrationLibraryRevision = integrationLibraryRevision;
     private LocalLibrary library;
 
     UiSession(Context appContext, Bundle state) {
         context = appContext;
         preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
         intervals = new IntervalsIntegration(appContext);
+        strava = new StravaIntegration(appContext);
         intervalsConfigured = intervals.isConfigured();
         intervalsBusy = intervalsRunning;
+        stravaConfigured = strava.isConfigured();
+        stravaBusy = stravaRunning;
         if (state != null) {
             tab = Tab.valueOf(state.getString("tab", Tab.TODAY.name()));
             ArrayList<String> screens = state.getStringArrayList("screens");
             ArrayList<String> ids = state.getStringArrayList("pageIds");
+            long[] eventIds = state.getLongArray("pageEventIds");
             if (screens != null && ids != null && screens.size() == ids.size()) {
                 for (int i = 0; i < screens.size(); i++) {
-                    pages.addLast(new Page(Screen.valueOf(screens.get(i)), ids.get(i)));
+                    long eventId = eventIds == null || i >= eventIds.length ? 0 : eventIds[i];
+                    pages.addLast(new Page(Screen.valueOf(screens.get(i)), ids.get(i), eventId));
                 }
             }
         }
@@ -168,12 +201,15 @@ final class UiSession {
         state.putString("tab", tab.name());
         ArrayList<String> screens = new ArrayList<>();
         ArrayList<String> ids = new ArrayList<>();
+        long[] eventIds = new long[pages.size()];
         for (Page page : pages) {
+            eventIds[screens.size()] = page.eventId;
             screens.add(page.screen.name());
             ids.add(page.id);
         }
         state.putStringArrayList("screens", screens);
         state.putStringArrayList("pageIds", ids);
+        state.putLongArray("pageEventIds", eventIds);
     }
 
     Page page() {
@@ -207,11 +243,32 @@ final class UiSession {
     }
 
     void openDetails(String id) {
-        Page page = new Page(Screen.DETAIL, id);
+        openDetails(id, 0);
+    }
+
+    void openScheduled(LocalLibrary.ScheduledWorkout workout) {
+        openDetails(workout.entryId, workout.eventId);
+    }
+
+    private void openDetails(String id, long eventId) {
+        Page page = new Page(Screen.DETAIL, id, eventId);
         pages.addLast(page);
         notice = null;
         detail = null;
         fetchDetail(page);
+    }
+
+    LocalLibrary.Entry entry(String id) {
+        return entriesById.get(id);
+    }
+
+    LocalLibrary.ScheduledWorkout detailSchedule() {
+        Page page = page();
+        if (page == null || page.eventId == 0) return null;
+        for (LocalLibrary.ScheduledWorkout workout : schedule) {
+            if (workout.eventId == page.eventId && workout.entryId.equals(page.id)) return workout;
+        }
+        return null;
     }
 
     String selection(Kind kind) {
@@ -262,12 +319,28 @@ final class UiSession {
         foregroundIntervalsSession = this;
         intervalsBusy = intervalsRunning;
         intervalsConfigured = intervals.isConfigured();
-        if (deferredIntervalsNotice != null) {
-            notice = deferredIntervalsNotice;
-            deferredIntervalsNotice = null;
+        stravaBusy = stravaRunning;
+        stravaConfigured = strava.isConfigured();
+        if (deferredIntegrationNotice != null) {
+            notice = deferredIntegrationNotice;
+            deferredIntegrationNotice = null;
         }
-        if (seenIntervalsLibraryRevision != intervalsLibraryRevision) refreshAfterIntervalsImport();
+        if (seenIntegrationLibraryRevision != integrationLibraryRevision) refreshAfterIntegrationImport();
         else changed();
+        long now = SystemClock.elapsedRealtime();
+        if (intervalsConfigured && !intervalsRunning && now >= nextIntervalsAutoAttempt
+                && !LocalDate.now().toString().equals(preferences.getString(INTERVALS_SYNC_DAY, null))) {
+            importIntervalsWorkouts(true);
+        }
+        if (stravaConfigured && !stravaRunning) {
+            if (pendingStravaRouteId != null) {
+                String routeId = pendingStravaRouteId;
+                pendingStravaRouteId = null;
+                importOneStravaRoute(routeId);
+            } else if (now >= nextStravaAutoAttempt) {
+                importStravaRoutes(true);
+            }
+        }
     }
 
     void pauseIntegrations() {
@@ -281,8 +354,13 @@ final class UiSession {
     private void readEntries() {
         try {
             List<LocalLibrary.Entry> data = localLibrary().list();
+            List<LocalLibrary.ScheduledWorkout> calendar = localLibrary().scheduledWorkouts();
+            Map<String, LocalLibrary.Entry> index = new HashMap<>();
+            for (LocalLibrary.Entry entry : data) index.put(entry.id, entry);
             MAIN.post(() -> {
                 entries = data;
+                schedule = calendar;
+                entriesById = index;
                 libraryFailed = false;
                 changed();
             });
@@ -420,7 +498,12 @@ final class UiSession {
     void connectIntervals(String apiKey) {
         runIntervals(() -> {
             intervals.configure(apiKey);
+            preferences.edit().remove(INTERVALS_SYNC_DAY).apply();
             finishIntervals(false, R.string.intervals_connected_success);
+            MAIN.post(() -> {
+                UiSession current = foregroundIntervalsSession;
+                if (current != null) current.importIntervalsWorkouts(true);
+            });
         });
     }
 
@@ -433,27 +516,46 @@ final class UiSession {
     }
 
     void importIntervalsWorkouts() {
+        importIntervalsWorkouts(false);
+    }
+
+    private void importIntervalsWorkouts(boolean automatic) {
         if (!intervalsConfigured) return;
+        nextIntervalsAutoAttempt = SystemClock.elapsedRealtime() + AUTO_IMPORT_INTERVAL_MS;
         runIntervals(() -> {
             LocalDate today = LocalDate.now();
-            List<IntervalsIntegration.Workout> workouts = intervals.workouts(today,
-                    today.plusDays(INTERVALS_LOOKAHEAD_DAYS - 1));
+            LocalDate lastDay = today.plusDays(INTERVALS_LOOKAHEAD_DAYS - 1);
+            List<IntervalsIntegration.Workout> workouts = intervals.workouts(today, lastDay);
+            LocalLibrary destination = new LocalLibrary(context);
+            Set<Long> listed = new HashSet<>();
+            for (IntervalsIntegration.Workout workout : workouts) listed.add(workout.id);
+            boolean libraryChanged = destination.reconcileScheduledWorkouts(today, lastDay, listed);
             if (workouts.isEmpty()) {
-                finishIntervals(false, R.string.intervals_no_workouts);
+                if (libraryChanged) MAIN.post(UiSession::integrationLibraryChanged);
+                preferences.edit().putString(INTERVALS_SYNC_DAY, today.toString()).apply();
+                finishIntervals(false, automatic ? 0 : R.string.intervals_no_workouts);
                 return;
             }
-            LocalLibrary destination = new LocalLibrary(context);
             int added = 0;
             int skipped = 0;
             int failures = 0;
             int consecutiveFailures = 0;
+            Map<Long, LocalLibrary.ScheduledWorkout> prior = new HashMap<>();
+            for (LocalLibrary.ScheduledWorkout event : destination.scheduledWorkouts(true)) prior.put(event.eventId, event);
             try {
                 for (IntervalsIntegration.Workout workout : workouts) {
+                    LocalLibrary.ScheduledWorkout previous = prior.get(workout.id);
+                    if (previous != null && (!previous.day.equals(workout.day) || !previous.title.equals(workout.title))) {
+                        destination.recordScheduledWorkout(workout.id, workout.day, workout.title, previous.entryId);
+                        libraryChanged = true;
+                    }
                     try (InputStream source = intervals.download(workout)) {
                         String name = workout.day + " " + FileImport.cleanTitle(workout.title) + ".fit";
                         LocalLibrary.ImportResult result = destination.importFile(source, name, Kind.WORKOUT, false);
                         if (result.duplicate) skipped++;
                         else added++;
+                        libraryChanged = true;
+                        destination.recordScheduledWorkout(workout.id, workout.day, workout.title, result.entry.id);
                         consecutiveFailures = 0;
                     } catch (IntervalsIntegration.WorkoutUnavailableException unavailable) {
                         skipped++;
@@ -472,13 +574,252 @@ final class UiSession {
                     }
                 }
             } finally {
-                if (added > 0) MAIN.post(UiSession::intervalsLibraryChanged);
+                if (libraryChanged) MAIN.post(UiSession::integrationLibraryChanged);
             }
-            finishIntervals(failures > 0, R.string.intervals_imported, added, skipped, failures);
+            if (failures == 0) preferences.edit().putString(INTERVALS_SYNC_DAY, today.toString()).apply();
+            finishIntervals(failures > 0, automatic && failures == 0 ? 0 : R.string.intervals_imported,
+                    added, skipped, failures);
         });
     }
 
-    private void runIntervals(IntervalsAction action) {
+    void importIntervalsRides() {
+        if (!intervalsConfigured) return;
+        runIntervals(() -> {
+            LocalDate today = LocalDate.now();
+            List<IntervalsIntegration.Ride> rides = intervals.rides(today.minusDays(INTERVALS_HISTORY_DAYS - 1), today);
+            LocalLibrary destination = new LocalLibrary(context);
+            Set<String> importedIds = new HashSet<>();
+            for (LocalLibrary.Entry entry : destination.list()) {
+                if (entry.intervalsRideId != null) importedIds.add(entry.intervalsRideId);
+            }
+            int added = 0;
+            int skipped = 0;
+            int failures = 0;
+            int consecutiveFailures = 0;
+            boolean libraryChanged = false;
+            try {
+                for (IntervalsIntegration.Ride ride : rides) {
+                    if (importedIds.contains(ride.id)) {
+                        skipped++;
+                        continue;
+                    }
+                    try (InputStream source = intervals.downloadRide(ride)) {
+                        LocalLibrary.ImportResult result = destination.importIntervalsRide(source, ride);
+                        if (result.duplicate) skipped++;
+                        else added++;
+                        libraryChanged = true;
+                        consecutiveFailures = 0;
+                    } catch (IntervalsIntegration.RideUnavailableException unavailable) {
+                        skipped++;
+                        consecutiveFailures = 0;
+                    } catch (IntervalsIntegration.AuthenticationException expired) {
+                        throw expired;
+                    } catch (IntervalsIntegration.RateLimitException limited) {
+                        finishIntervals(true, R.string.history_import_paused, added);
+                        return;
+                    } catch (IOException error) {
+                        failures++;
+                        if (++consecutiveFailures >= MAX_CONSECUTIVE_DOWNLOAD_ERRORS) {
+                            finishIntervals(true, R.string.history_import_paused, added);
+                            return;
+                        }
+                    }
+                }
+            } finally {
+                if (libraryChanged) MAIN.post(UiSession::integrationLibraryChanged);
+            }
+            finishIntervals(failures > 0, rides.isEmpty() ? R.string.history_empty : R.string.intervals_imported,
+                    added, skipped, failures);
+        });
+    }
+
+    void connectStrava(String clientId, String clientSecret, Predicate<String> openBrowser) {
+        runStrava(() -> {
+            try (StravaIntegration.Authorization authorization = strava.beginAuthorization(clientId, clientSecret)) {
+                stravaAuthorization = authorization;
+                MAIN.post(() -> {
+                    UiSession current = foregroundIntervalsSession;
+                    if (current != null) current.changed();
+                    if (!openBrowser.test(authorization.browserUrl)) authorization.close();
+                });
+                strava.finishAuthorization(authorization);
+            } finally {
+                stravaAuthorization = null;
+            }
+            finishStrava(false, R.string.strava_connected_success);
+            MAIN.post(() -> {
+                UiSession current = foregroundIntervalsSession;
+                if (current != null && !stravaRunning) current.importStravaRoutes(false);
+            });
+        });
+    }
+
+    boolean canCancelStravaLogin() {
+        return stravaAuthorization != null;
+    }
+
+    void cancelStravaLogin() {
+        StravaIntegration.Authorization authorization = stravaAuthorization;
+        if (authorization != null) authorization.close();
+    }
+
+    void disconnectStrava() {
+        if (!stravaConfigured) return;
+        runStrava(() -> {
+            strava.disconnect();
+            finishStrava(false, R.string.strava_disconnected_success);
+        });
+    }
+
+    void importStravaLink(String link) {
+        final String routeId;
+        try {
+            routeId = StravaIntegration.routeIdFromUrl(link);
+        } catch (IOException error) {
+            report(true, R.string.strava_route_invalid);
+            return;
+        }
+        if (!stravaConfigured) {
+            pendingStravaRouteId = routeId;
+            selectTab(Tab.SETTINGS);
+            open(Screen.INTEGRATIONS);
+            report(false, R.string.strava_connect_for_link);
+            return;
+        }
+        importOneStravaRoute(routeId);
+    }
+
+    private void importOneStravaRoute(String routeId) {
+        if (stravaRunning) {
+            pendingStravaRouteId = routeId;
+            return;
+        }
+        runStrava(() -> {
+            LocalLibrary destination = new LocalLibrary(context);
+            for (LocalLibrary.Entry entry : destination.list()) {
+                if (entry.stravaRouteIds.contains(routeId)) {
+                    finishStravaWithRoute(entry.id, true);
+                    return;
+                }
+            }
+            try (InputStream source = strava.download(routeId)) {
+                LocalLibrary.ImportResult imported = destination.importStravaRoute(source,
+                        "Strava " + routeId + ".gpx", routeId);
+                MAIN.post(UiSession::integrationLibraryChanged);
+                finishStravaWithRoute(imported.entry.id, imported.duplicate);
+            }
+        });
+    }
+
+    void importStravaRoutes() {
+        importStravaRoutes(false);
+    }
+
+    private void importStravaRoutes(boolean automatic) {
+        if (!stravaConfigured) return;
+        nextStravaAutoAttempt = SystemClock.elapsedRealtime() + AUTO_IMPORT_INTERVAL_MS;
+        runStrava(() -> {
+            List<StravaIntegration.Route> routes = strava.routes();
+            LocalLibrary destination = new LocalLibrary(context);
+            Set<String> importedIds = new HashSet<>();
+            for (LocalLibrary.Entry entry : destination.list()) {
+                importedIds.addAll(entry.stravaRouteIds);
+            }
+            int added = 0;
+            int kept = 0;
+            int errors = 0;
+            int consecutiveFailures = 0;
+            boolean libraryChanged = false;
+            try {
+                for (int i = routes.size() - 1; i >= 0; i--) {
+                    StravaIntegration.Route route = routes.get(i);
+                    if (!importedIds.add(route.id)) {
+                        kept++;
+                        continue;
+                    }
+                    try (InputStream source = strava.download(route.id)) {
+                        String name = FileImport.cleanTitle(route.name);
+                        LocalLibrary.ImportResult result = destination.importStravaRoute(source,
+                                (name.isEmpty() ? "Strava " + route.id : name) + ".gpx", route.id);
+                        if (result.duplicate) kept++;
+                        else added++;
+                        libraryChanged = true;
+                        consecutiveFailures = 0;
+                    } catch (StravaIntegration.AuthenticationException expired) {
+                        throw expired;
+                    } catch (StravaIntegration.RateLimitException limited) {
+                        finishStrava(true, R.string.strava_import_paused, added);
+                        return;
+                    } catch (StravaIntegration.RouteUnavailableException unavailable) {
+                        errors++;
+                        consecutiveFailures = 0;
+                    } catch (IOException error) {
+                        errors++;
+                        if (++consecutiveFailures >= MAX_CONSECUTIVE_DOWNLOAD_ERRORS) {
+                            finishStrava(true, R.string.strava_import_paused, added);
+                            return;
+                        }
+                    }
+                }
+            } finally {
+                if (libraryChanged) MAIN.post(UiSession::integrationLibraryChanged);
+            }
+            finishStrava(errors > 0, automatic && added == 0 && errors == 0 ? 0
+                    : routes.isEmpty() ? R.string.strava_empty : R.string.strava_imported, added, kept, errors);
+        });
+    }
+
+    private void runStrava(IntegrationAction action) {
+        if (stravaRunning) return;
+        stravaRunning = true;
+        stravaBusy = true;
+        changed();
+        STRAVA_IO.execute(() -> {
+            try {
+                action.run();
+            } catch (StravaIntegration.AuthorizationDeniedException error) {
+                finishStrava(true, R.string.strava_authorization_denied);
+            } catch (StravaIntegration.AuthenticationException error) {
+                finishStrava(true, R.string.strava_auth_error);
+            } catch (StravaIntegration.RateLimitException limited) {
+                finishStrava(true, R.string.strava_rate_limit);
+            } catch (StravaIntegration.RouteUnavailableException unavailable) {
+                finishStrava(true, R.string.strava_route_unavailable);
+            } catch (IOException | RuntimeException error) {
+                finishStrava(true, R.string.strava_request_error);
+            }
+        });
+    }
+
+    private void finishStravaWithRoute(String entryId, boolean duplicate) {
+        finishStrava(false, duplicate ? R.string.strava_route_exists : R.string.strava_route_imported);
+        MAIN.post(() -> {
+            UiSession current = foregroundIntervalsSession;
+            if (current != null) {
+                current.selectTab(Tab.ROUTES);
+                current.openDetails(entryId);
+            }
+        });
+    }
+
+    private static void finishStrava(boolean warning, int message, Object... args) {
+        MAIN.post(() -> {
+            stravaRunning = false;
+            UiSession current = foregroundIntervalsSession;
+            if (current != null) {
+                current.stravaBusy = false;
+                current.stravaConfigured = current.strava.isConfigured();
+            }
+            deliverIntegrationResult(current, warning, message, args);
+            if (!warning && current != null && pendingStravaRouteId != null && current.stravaConfigured) {
+                String routeId = pendingStravaRouteId;
+                pendingStravaRouteId = null;
+                current.importOneStravaRoute(routeId);
+            }
+        });
+    }
+
+    private void runIntervals(IntegrationAction action) {
         if (intervalsRunning) return;
         intervalsRunning = true;
         intervalsBusy = true;
@@ -504,25 +845,32 @@ final class UiSession {
             if (current != null) {
                 current.intervalsBusy = false;
                 current.intervalsConfigured = current.intervals.isConfigured();
-                current.report(warning, message, arguments);
-            } else {
-                deferredIntervalsNotice = new Notice(warning, message, arguments);
             }
+            deliverIntegrationResult(current, warning, message, arguments);
         });
     }
 
-    private static void intervalsLibraryChanged() {
-        intervalsLibraryRevision++;
-        UiSession current = foregroundIntervalsSession;
-        if (current != null) current.refreshAfterIntervalsImport();
+    private static void deliverIntegrationResult(UiSession current, boolean warning, int message, Object... arguments) {
+        if (current != null) {
+            if (message == 0) current.changed();
+            else current.report(warning, message, arguments);
+        } else if (message != 0) {
+            deferredIntegrationNotice = new Notice(warning, message, arguments);
+        }
     }
 
-    private void refreshAfterIntervalsImport() {
-        seenIntervalsLibraryRevision = intervalsLibraryRevision;
+    private static void integrationLibraryChanged() {
+        integrationLibraryRevision++;
+        UiSession current = foregroundIntervalsSession;
+        if (current != null) current.refreshAfterIntegrationImport();
+    }
+
+    private void refreshAfterIntegrationImport() {
+        seenIntegrationLibraryRevision = integrationLibraryRevision;
         reload();
     }
 
-    private interface IntervalsAction {
+    private interface IntegrationAction {
         void run() throws IOException;
     }
 

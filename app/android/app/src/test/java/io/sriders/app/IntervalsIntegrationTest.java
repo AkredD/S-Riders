@@ -1,6 +1,7 @@
 package io.sriders.app;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -12,6 +13,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Deque;
 import java.util.List;
+import java.util.zip.GZIPOutputStream;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Mock calendar and transport checks. Uses Android's JsonReader API and never opens a real connection. */
@@ -35,6 +37,7 @@ public final class IntervalsIntegrationTest {
     public static void main(String[] args) throws Exception {
         validatesBeforeSaving();
         calendarAndDownload();
+        rideHistoryAndOriginals();
         failedRequestsCloseAndDoNotForward();
         sizeAndInterruption();
         concurrentDisconnectWins();
@@ -114,6 +117,68 @@ public final class IntervalsIntegrationTest {
             expect(IntervalsIntegration.AuthenticationException.class, () -> integration.workouts(FROM, TO));
             check(denied.disconnected, "denied calendar connection closes");
         }
+    }
+
+    private static void rideHistoryAndOriginals() throws Exception {
+        Store store = new Store(MOCK_KEY);
+        Requests requests = new Requests();
+        IntervalsIntegration integration = new IntervalsIntegration(store, requests);
+        Response history = requests.enqueue(200, """
+                [
+                  {"id":"i100","type":"Ride","file_type":"fit","name":"Enduro","start_date_local":"2026-11-06T00:01:00+09:00"},
+                  {"id":"i200","type":"VirtualRide","file_type":"FIT.GZ","name":"  Base  ","start_date_local":"2026-11-08T23:59:00"},
+                  {"id":"i300","type":"Run","file_type":"fit","start_date_local":"2026-11-07"},
+                  {"id":"i400","type":"Ride","file_type":"tcx","start_date_local":"2026-11-07"},
+                  {"id":"1234","type":"Ride","start_date_local":"2026-11-07"},
+                  {"id":"i405/file","type":"Ride","start_date_local":"2026-11-07"},
+                  {"id":"i100","type":"Ride","file_type":"fit","name":"Repeated","start_date_local":"2026-11-06"},
+                  {"id":"i406","type":"Ride","file_type":"fit","start_date_local":"2026-11-09"}
+                ]
+                """);
+        List<IntervalsIntegration.Ride> rides = integration.rides(FROM, TO);
+        check(history.url.toString().equals("https://intervals.icu/api/v1/athlete/0/activities?oldest=2026-11-06&newest=2026-11-08"),
+                "history uses the personal activities endpoint and local date range");
+        check(rides.size() == 2 && rides.get(0).id.equals("i200") && rides.get(0).title.equals("Base")
+                && rides.get(0).day.equals(TO) && rides.get(1).day.equals(FROM), "cycling FIT history keeps the original local day and filters unusable rows");
+        byte[] original = fitMarker();
+        Response gzipped = requests.enqueue(200, gzip(original, 0));
+        gzipped.encoding = "gzip";
+        try (InputStream downloaded = integration.downloadRide(rides.get(0))) {
+            check(gzipped.streamClosed && gzipped.disconnected, "original gzip is read and connection closed before import");
+            check(gzipped.url.getPath().equals("/api/v1/activity/i200/file"), "activity original endpoint avoids regenerated FIT");
+            check(Arrays.equals(downloaded.readAllBytes(), original), "gzip framing does not change original FIT bytes");
+        }
+        Response bare = requests.enqueue(200, original);
+        try (InputStream downloaded = integration.downloadRide(rides.get(1))) {
+            check(bare.disconnected && Arrays.equals(downloaded.readAllBytes(), original), "bare original also retained exactly");
+        }
+        requests.enqueue(200, gzip("<tcx/>".getBytes(StandardCharsets.UTF_8), 0));
+        expect(IntervalsIntegration.RideUnavailableException.class, () -> integration.downloadRide(rides.get(0)));
+        for (int status : new int[]{404, 410, 204}) {
+            requests.enqueue(status, "");
+            expect(IntervalsIntegration.RideUnavailableException.class, () -> integration.downloadRide(rides.get(0)));
+        }
+        Response bomb = requests.enqueue(200, gzip(original, LocalLibrary.MAX_FILE_BYTES));
+        try {
+            integration.downloadRide(rides.get(0));
+            throw new AssertionError("Expected the inflated original size to be checked");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("size limit") && bomb.disconnected, "gzip decompression enforces ride size cap");
+        }
+    }
+
+    private static byte[] gzip(byte[] bytes, int suffixBytes) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(output)) {
+            gzip.write(bytes);
+            byte[] zero = new byte[8192];
+            while (suffixBytes > 0) {
+                int count = Math.min(suffixBytes, zero.length);
+                gzip.write(zero, 0, count);
+                suffixBytes -= count;
+            }
+        }
+        return output.toByteArray();
     }
 
     private static void sizeAndInterruption() throws Exception {
@@ -237,6 +302,7 @@ public final class IntervalsIntegrationTest {
         URL overrideHost;
         long length;
         String location;
+        String encoding;
         String authorization;
         boolean disconnected;
         boolean streamOpened;
@@ -271,7 +337,10 @@ public final class IntervalsIntegrationTest {
         }
 
         @Override public String getHeaderField(String name) {
-            return "Location".equalsIgnoreCase(name) ? location : null;
+            if ("Location".equalsIgnoreCase(name)) {
+                return location;
+            }
+            return "Content-Encoding".equalsIgnoreCase(name) ? encoding : null;
         }
 
         @Override public InputStream getInputStream() {

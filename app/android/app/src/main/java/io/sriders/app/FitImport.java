@@ -214,14 +214,16 @@ final class FitImport {
                 readFileId(definition);
                 break;
             case SESSION:
-                sessions.add(uint32(definition, 9), uint32(definition, 8), uint32(definition, 7), uint16(definition, 22));
+                sessions.add(uint32(definition, 9), uint32(definition, 8), uint32(definition, 7),
+                        uint16(definition, 22), uint16(definition, 23));
                 long start = absoluteTime(uint32(definition, 2));
                 if (start >= 0 && (sessionStart < 0 || start < sessionStart)) {
                     sessionStart = start;
                 }
                 break;
             case LAP:
-                laps.add(uint32(definition, 9), uint32(definition, 8), uint32(definition, 7), uint16(definition, 21));
+                laps.add(uint32(definition, 9), uint32(definition, 8), uint32(definition, 7),
+                        uint16(definition, 21), uint16(definition, 22));
                 break;
             case RECORD:
                 readRecord(definition, timestamp);
@@ -391,6 +393,9 @@ final class FitImport {
         if (totals.complete(totals.ascentCount)) {
             parsed.ascentMeters = totals.ascent;
         }
+        if (totals.complete(totals.descentCount)) {
+            parsed.descentMeters = totals.descent;
+        }
         if (totals.complete(totals.timerCount)) {
             preferredTimer = totals.timer;
         } else if (preferredTimer < 0 && totals.complete(totals.elapsedCount)) {
@@ -510,12 +515,14 @@ final class FitImport {
         long timer;
         long elapsed;
         long ascent;
+        long descent;
         int distanceCount;
         int timerCount;
         int elapsedCount;
         int ascentCount;
+        int descentCount;
 
-        void add(long distance, long timer, long elapsed, long ascent) {
+        void add(long distance, long timer, long elapsed, long ascent, long descent) {
             count++;
             if (distance >= 0) {
                 this.distance += distance;
@@ -532,6 +539,10 @@ final class FitImport {
             if (ascent >= 0) {
                 this.ascent += ascent;
                 ascentCount++;
+            }
+            if (descent >= 0) {
+                this.descent += descent;
+                descentCount++;
             }
         }
 

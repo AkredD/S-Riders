@@ -32,9 +32,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -49,13 +52,17 @@ import javax.net.ssl.HttpsURLConnection;
 final class IntervalsIntegration {
     private static final String HOST = "intervals.icu";
     private static final String EVENTS = "/api/v1/athlete/0/events";
+    private static final String ACTIVITIES = "/api/v1/athlete/0/activities";
+    private static final String ACTIVITY_FILE = "/api/v1/activity/";
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 8000;
     private static final long RESPONSE_TIMEOUT_MS = 20_000;
     private static final int MAX_CALENDAR_BYTES = 2 * 1024 * 1024;
     private static final int MAX_FIT_BYTES = 1024 * 1024;
+    private static final int MAX_COMPRESSED_RIDE_BYTES = LocalLibrary.MAX_FILE_BYTES + 64 * 1024;
     private static final int MAX_EVENTS = 2048;
     private static final int MAX_API_KEY_LENGTH = 512;
+    private static final Pattern RIDE_ID = Pattern.compile("i[0-9]{1,20}");
     private static final Object CREDENTIAL_LOCK = new Object();
     private static long credentialRevision;
 
@@ -84,6 +91,25 @@ final class IntervalsIntegration {
         }
     }
 
+    static final class Ride {
+        final String id;
+        final LocalDate day;
+        final String title;
+
+        Ride(String id, LocalDate day, String title) {
+            if (!validRideId(id) || day == null || day.getYear() < 1 || day.getYear() > 9999) {
+                throw new IllegalArgumentException("An Intervals ride needs a valid activity ID and a recorded date.");
+            }
+            this.id = id;
+            this.day = day;
+            this.title = FileImport.cleanTitle(title == null ? "" : title);
+        }
+    }
+
+    static boolean validRideId(String id) {
+        return id != null && RIDE_ID.matcher(id).matches();
+    }
+
     static final class AuthenticationException extends IOException {
         private static final long serialVersionUID = 1L;
 
@@ -97,6 +123,14 @@ final class IntervalsIntegration {
 
         private WorkoutUnavailableException() {
             super("Intervals.icu has no FIT workout file for this event.");
+        }
+    }
+
+    static final class RideUnavailableException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        private RideUnavailableException() {
+            super("Intervals.icu has no original FIT file for this ride.");
         }
     }
 
@@ -137,11 +171,7 @@ final class IntervalsIntegration {
 
     /** Local calendar dates, both endpoints inclusive. */
     List<Workout> workouts(LocalDate from, LocalDate to) throws IOException {
-        Objects.requireNonNull(from, "from");
-        Objects.requireNonNull(to, "to");
-        if (to.isBefore(from) || from.getYear() < 1 || to.getYear() > 9999) {
-            throw new IllegalArgumentException("Choose a valid Intervals.icu calendar date range.");
-        }
+        validateDateRange(from, to);
         AuthorizedKey key = authorization();
         List<Workout> workouts = fetchCalendar(key.value, from, to);
         verifyAuthorization(key);
@@ -152,15 +182,77 @@ final class IntervalsIntegration {
     InputStream download(Workout workout) throws IOException {
         Objects.requireNonNull(workout, "workout");
         AuthorizedKey key = authorization();
-        byte[] bytes = get(EVENTS + "/" + workout.id + "/download.fit", key.value, MAX_FIT_BYTES, true);
+        byte[] bytes = get(EVENTS + "/" + workout.id + "/download.fit", key.value, ResponseType.WORKOUT);
         verifyAuthorization(key);
         if (bytes.length == 0) {
             throw new WorkoutUnavailableException();
         }
-        if (bytes.length < 14 || bytes[8] != '.' || bytes[9] != 'F' || bytes[10] != 'I' || bytes[11] != 'T') {
+        if (!hasFitSignature(bytes)) {
             throw new IOException("Intervals.icu returned an invalid FIT workout file.");
         }
         return new ByteArrayInputStream(bytes);
+    }
+
+    /** Returns cycling activities with a potentially available original FIT. Dates use the athlete's calendar. */
+    List<Ride> rides(LocalDate from, LocalDate to) throws IOException {
+        validateDateRange(from, to);
+        AuthorizedKey key = authorization();
+        String query = ACTIVITIES + dateParams(from, to);
+        List<Ride> rides = new ArrayList<>();
+        Set<String> listed = new HashSet<>();
+        for (ListedItem item : fetchItems(query, key.value, from, to)) {
+            if (validRideId(item.id) && originalMayBeFit(item.fileType) && listed.add(item.id)) {
+                rides.add(new Ride(item.id, item.day, item.title));
+            }
+        }
+        verifyAuthorization(key);
+        rides.sort(Comparator.comparing((Ride ride) -> ride.day).reversed().thenComparing(ride -> ride.id));
+        return Collections.unmodifiableList(rides);
+    }
+
+    /** Unwraps the service's gzip envelope to recover the exact original FIT bytes. */
+    InputStream downloadRide(Ride ride) throws IOException {
+        Objects.requireNonNull(ride, "ride");
+        AuthorizedKey key = authorization();
+        // /fit-file regenerates the recording with edits; /file returns the source.
+        // https://forum.intervals.icu/t/intervals-icu-api-integration-cookbook/80090
+        byte[] bytes = get(ACTIVITY_FILE + ride.id + "/file", key.value, ResponseType.ORIGINAL);
+        if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0x1F && (bytes[1] & 0xFF) == 0x8B) {
+            try (GZIPInputStream original = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+                bytes = readBounded(original, LocalLibrary.MAX_FILE_BYTES, 0);
+            }
+        }
+        verifyAuthorization(key);
+        if (bytes.length > LocalLibrary.MAX_FILE_BYTES) {
+            throw new IOException("The Intervals.icu original FIT exceeds the local ride size limit.");
+        }
+        if (!hasFitSignature(bytes)) {
+            throw new RideUnavailableException();
+        }
+        return new ByteArrayInputStream(bytes);
+    }
+
+    private static boolean hasFitSignature(byte[] bytes) {
+        return bytes.length >= 14 && bytes[8] == '.' && bytes[9] == 'F' && bytes[10] == 'I' && bytes[11] == 'T';
+    }
+
+    private static boolean originalMayBeFit(String fileType) {
+        return switch (fileType.toLowerCase(Locale.ROOT)) {
+            case "", "fit", "fit.gz" -> true;
+            default -> false;
+        };
+    }
+
+    private static void validateDateRange(LocalDate from, LocalDate to) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        if (to.isBefore(from) || from.getYear() < 1 || to.getYear() > 9999) {
+            throw new IllegalArgumentException("Choose a valid Intervals.icu calendar date range.");
+        }
+    }
+
+    private static String dateParams(LocalDate from, LocalDate to) {
+        return "?oldest=" + from + "&newest=" + to;
     }
 
     private AuthorizedKey authorization() throws IOException {
@@ -184,20 +276,38 @@ final class IntervalsIntegration {
 
     private List<Workout> fetchCalendar(String key, LocalDate from, LocalDate to) throws IOException {
         String query = EVENTS + "?category=WORKOUT&oldest=" + from + "&newest=" + to;
-        byte[] response = get(query, key, MAX_CALENDAR_BYTES, false);
         List<Workout> workouts = new ArrayList<>();
         Set<Long> listed = new HashSet<>();
+        for (ListedItem item : fetchItems(query, key, from, to)) {
+            if (item.category.equals("WORKOUT")) {
+                try {
+                    long id = Long.parseLong(item.id);
+                    if (id > 0 && listed.add(id)) {
+                        workouts.add(new Workout(id, item.day, item.title));
+                    }
+                } catch (NumberFormatException exception) {
+                    // This row cannot identify a calendar workout.
+                }
+            }
+        }
+        workouts.sort(Comparator.comparing((Workout workout) -> workout.day).thenComparingLong(workout -> workout.id));
+        return Collections.unmodifiableList(workouts);
+    }
+
+    private List<ListedItem> fetchItems(String query, String key, LocalDate from, LocalDate to) throws IOException {
+        byte[] response = get(query, key, ResponseType.LIST);
+        List<ListedItem> items = new ArrayList<>();
         try (JsonReader events = new JsonReader(new InputStreamReader(new ByteArrayInputStream(response),
                 StandardCharsets.UTF_8.newDecoder()))) {
             events.beginArray();
             for (int count = 0; events.hasNext(); count++) {
                 checkInterrupted();
                 if (count >= MAX_EVENTS) {
-                    throw new IOException("Intervals.icu returned too many calendar events.");
+                    throw new IOException("Intervals.icu returned too many records. Choose a smaller date range.");
                 }
-                Workout workout = readEvent(events, from, to);
-                if (workout != null && listed.add(workout.id)) {
-                    workouts.add(workout);
+                ListedItem item = readItem(events, from, to);
+                if (item != null) {
+                    items.add(item);
                 }
             }
             events.endArray();
@@ -207,17 +317,19 @@ final class IntervalsIntegration {
         } catch (IllegalStateException exception) {
             throw new IOException("Intervals.icu returned unreadable calendar data.", exception);
         }
-        workouts.sort(Comparator.comparing((Workout workout) -> workout.day).thenComparingLong(workout -> workout.id));
-        return Collections.unmodifiableList(workouts);
+        return items;
     }
 
-    private static Workout readEvent(JsonReader event, LocalDate from, LocalDate to) throws IOException {
+    private record ListedItem(String id, LocalDate day, String title, String category, String fileType) {}
+
+    private static ListedItem readItem(JsonReader event, LocalDate from, LocalDate to) throws IOException {
         event.beginObject();
         String category = "";
         String sport = "";
         String title = "";
         String date = "";
         String id = "";
+        String fileType = "";
         while (event.hasNext()) {
             switch (event.nextName()) {
                 case "category": category = text(event); break;
@@ -225,11 +337,12 @@ final class IntervalsIntegration {
                 case "name": title = text(event); break;
                 case "start_date_local": date = text(event); break;
                 case "id": id = text(event); break;
+                case "file_type": fileType = text(event); break;
                 default: event.skipValue();
             }
         }
         event.endObject();
-        if (!category.equals("WORKOUT") || !isCycling(sport)) {
+        if (!isCycling(sport) || id.isEmpty()) {
             return null;
         }
         try {
@@ -237,12 +350,11 @@ final class IntervalsIntegration {
                 return null;
             }
             LocalDate day = LocalDate.parse(date.substring(0, 10));
-            long eventId = Long.parseLong(id);
-            if (eventId < 1 || day.isBefore(from) || day.isAfter(to)) {
+            if (day.isBefore(from) || day.isAfter(to)) {
                 return null;
             }
-            return new Workout(eventId, day, FileImport.cleanTitle(title));
-        } catch (DateTimeParseException | NumberFormatException exception) {
+            return new ListedItem(id, day, FileImport.cleanTitle(title), category, fileType);
+        } catch (DateTimeParseException exception) {
             return null;
         }
     }
@@ -264,7 +376,17 @@ final class IntervalsIntegration {
         };
     }
 
-    private byte[] get(String resource, String apiKey, int maximumBytes, boolean fit) throws IOException {
+    private enum ResponseType {
+        LIST(MAX_CALENDAR_BYTES), WORKOUT(MAX_FIT_BYTES), ORIGINAL(MAX_COMPRESSED_RIDE_BYTES);
+
+        final int maxBytes;
+
+        ResponseType(int maxBytes) {
+            this.maxBytes = maxBytes;
+        }
+    }
+
+    private byte[] get(String resource, String apiKey, ResponseType type) throws IOException {
         checkInterrupted();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(RESPONSE_TIMEOUT_MS);
         URL url = new URL("https", HOST, resource);
@@ -280,7 +402,7 @@ final class IntervalsIntegration {
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setRequestMethod("GET");
-            connection.setRequestProperty("Accept", fit ? "application/octet-stream" : "application/json");
+            connection.setRequestProperty("Accept", type == ResponseType.LIST ? "application/json" : "application/octet-stream");
             connection.setRequestProperty("Accept-Encoding", "identity");
             connection.setRequestProperty("Authorization", basicAuthorization(apiKey));
             int status = connection.getResponseCode();
@@ -291,9 +413,14 @@ final class IntervalsIntegration {
             if (status == 429) {
                 throw new RateLimitException();
             }
-            if (fit && (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_GONE
-                    || status == HttpURLConnection.HTTP_NO_CONTENT)) {
-                throw new WorkoutUnavailableException();
+            if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_GONE
+                    || status == HttpURLConnection.HTTP_NO_CONTENT) {
+                if (type == ResponseType.WORKOUT) {
+                    throw new WorkoutUnavailableException();
+                }
+                if (type == ResponseType.ORIGINAL) {
+                    throw new RideUnavailableException();
+                }
             }
             if (status >= 300 && status < 400) {
                 throw new IOException("Intervals.icu redirected this request. The API key was not forwarded.");
@@ -302,15 +429,16 @@ final class IntervalsIntegration {
                 throw new IOException("Intervals.icu returned HTTP " + status + ".");
             }
             String contentEncoding = connection.getContentEncoding();
-            if (contentEncoding != null && !contentEncoding.equalsIgnoreCase("identity")) {
+            if (contentEncoding != null && !contentEncoding.equalsIgnoreCase("identity")
+                    && !(type == ResponseType.ORIGINAL && contentEncoding.equalsIgnoreCase("gzip"))) {
                 throw new IOException("Intervals.icu returned an unsupported content encoding.");
             }
             long length = connection.getContentLengthLong();
-            if (length > maximumBytes) {
+            if (length > type.maxBytes) {
                 throw new IOException("Intervals.icu returned more data than this app can import.");
             }
             try (InputStream input = connection.getInputStream()) {
-                byte[] result = readBounded(input, maximumBytes, deadline);
+                byte[] result = readBounded(input, type.maxBytes, deadline);
                 if (length >= 0 && result.length != length) {
                     throw new IOException("Intervals.icu returned an incomplete response.");
                 }

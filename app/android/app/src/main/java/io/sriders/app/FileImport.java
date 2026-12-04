@@ -55,6 +55,7 @@ final class FileImport {
         String title = "";
         double distanceMeters = Double.NaN;
         double ascentMeters = Double.NaN;
+        double descentMeters = Double.NaN;
         long durationSeconds = -1;
         long activityAtMillis = -1;
         int pointCount;
@@ -74,6 +75,7 @@ final class FileImport {
         void setTrack(Track track) {
             distanceMeters = track.hasDistance ? track.distance : Double.NaN;
             ascentMeters = track.hasAscent ? track.ascent : Double.NaN;
+            descentMeters = track.hasAscent ? track.descent : Double.NaN;
             pointCount = track.count;
             points = track.preview();
             if (pointCount > 0) {
@@ -543,6 +545,7 @@ final class FileImport {
         boolean hasAscent;
         double distance;
         double ascent;
+        double descent;
         int count;
         double minLatitude = 90;
         double maxLatitude = -90;
@@ -563,6 +566,7 @@ final class FileImport {
                 hasDistance = true;
                 if (Double.isFinite(elevation) && Double.isFinite(ele)) {
                     ascent += Math.max(0, ele - elevation);
+                    descent += Math.max(0, elevation - ele);
                     hasAscent = true;
                 }
             }

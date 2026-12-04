@@ -34,12 +34,16 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Entry point for the standalone Android app and its file intents. */
 public final class MainActivity extends Activity {
     private static final int PICK_TODAY = 610;
     private static final int PICK_ROUTE = 611;
     private static final int PICK_WORKOUT = 612;
+    private static final Pattern STRAVA_ROUTE_LINK = Pattern.compile(
+            "(?i)https://(?:www\\.)?strava\\.com/routes/[0-9]+(?=\\s|[/?#.,)]|$)");
 
     private UiSession session;
     private Ui ui;
@@ -138,6 +142,21 @@ public final class MainActivity extends Activity {
         if (intent == null) return;
         String action = intent.getAction();
         if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) return;
+        if (Intent.ACTION_SEND.equals(action) && "text/plain".equals(intent.getType())) {
+            CharSequence shared = null;
+            try {
+                shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            } catch (RuntimeException ignored) {
+                // Ignore malformed extras from a share target.
+            }
+            if (shared != null && shared.length() <= 8192) {
+                Matcher link = STRAVA_ROUTE_LINK.matcher(shared);
+                session.importStravaLink(link.find() ? link.group() : shared.toString());
+            } else {
+                session.report(true, R.string.strava_route_invalid);
+            }
+            return;
+        }
         Uri uri = null;
         try {
             if (Intent.ACTION_VIEW.equals(action)) {
@@ -177,31 +196,99 @@ public final class MainActivity extends Activity {
     }
 
     void openStravaRoutes() {
-        Intent savedRoutes = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.strava.com/athlete/routes"))
-                .addCategory(Intent.CATEGORY_BROWSABLE);
-        savedRoutes.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
+        if (!openBrowser("https://www.strava.com/athlete/routes")) session.report(true, R.string.strava_open_error);
+    }
+
+    void openStravaRoute(String routeId) {
+        if (!openBrowser("https://www.strava.com/routes/" + routeId)) session.report(true, R.string.strava_open_error);
+    }
+
+    private boolean openBrowser(String url) {
+        if (isFinishing() || isDestroyed()) return false;
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
+        view.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
         try {
-            startActivity(savedRoutes);
+            startActivity(view);
+            return true;
         } catch (ActivityNotFoundException error) {
-            session.report(true, R.string.strava_open_error);
+            return false;
         }
+    }
+
+    void promptStravaConnection() {
+        if (session.stravaBusy) return;
+        AlertDialog.Builder builder = dialogBuilder();
+        EditText clientId = dialogInput(builder, R.string.strava_client_id, InputType.TYPE_CLASS_NUMBER, 20);
+        EditText secret = dialogInput(builder, R.string.strava_client_secret,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 256);
+        LinearLayout form = dialogForm();
+        form.addView(ui.label(getText(R.string.strava_setup_help), 14, ui.text, false));
+        form.addView(clientId, new LinearLayout.LayoutParams(-1, -2));
+        form.addView(secret, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = builder.setTitle(R.string.strava_connect).setView(form)
+                .setNeutralButton(R.string.strava_api_settings, (window, which) -> {
+                    if (!openBrowser("https://www.strava.com/settings/api")) {
+                        session.report(true, R.string.strava_open_error);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.strava_connect, null)
+                .create();
+        dialog.setOnShowListener(window -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String id = clientId.getText().toString().trim();
+            String value = secret.getText().toString().trim();
+            if (id.isEmpty()) clientId.setError(getText(R.string.strava_client_id));
+            else if (value.isEmpty()) secret.setError(getText(R.string.strava_client_secret));
+            else {
+                session.connectStrava(id, value, this::openBrowser);
+                dialog.dismiss();
+            }
+        }));
+        dialog.setOnDismissListener(window -> secret.getText().clear());
+        dialog.show();
+    }
+
+    void promptStravaRouteLink() {
+        AlertDialog.Builder builder = dialogBuilder();
+        EditText link = dialogInput(builder, R.string.strava_link_hint,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, 4096);
+        LinearLayout form = dialogForm();
+        form.addView(link, new LinearLayout.LayoutParams(-1, -2));
+        builder.setTitle(R.string.strava_import_link).setView(form).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.import_file, (dialog, which) -> {
+                    String address = link.getText().toString().trim();
+                    if (!address.isEmpty()) session.importStravaLink(address);
+                }).show();
+    }
+
+    private AlertDialog.Builder dialogBuilder() {
+        return new AlertDialog.Builder(this, ui.dark ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert);
+    }
+
+    private LinearLayout dialogForm() {
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
+        return form;
+    }
+
+    private static EditText dialogInput(AlertDialog.Builder builder, int hint, int inputType, int maxLength) {
+        EditText input = new EditText(builder.getContext());
+        input.setHint(hint);
+        input.setSingleLine(true);
+        input.setInputType(inputType);
+        input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(maxLength) });
+        input.setSaveEnabled(false);
+        return input;
     }
 
     void promptIntervalsKey() {
         if (session.intervalsBusy) return;
-        int theme = ui.dark ? android.R.style.Theme_Material_Dialog_Alert
-                : android.R.style.Theme_Material_Light_Dialog_Alert;
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, theme);
-        EditText key = new EditText(builder.getContext());
-        key.setHint(R.string.intervals_key_hint);
-        key.setSingleLine(true);
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
-        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        key.setFilters(new InputFilter[] { new InputFilter.LengthFilter(512) });
-        key.setSaveEnabled(false);
-        LinearLayout form = ui.column();
-        form.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
+        AlertDialog.Builder builder = dialogBuilder();
+        EditText key = dialogInput(builder, R.string.intervals_key_hint,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 512);
+        LinearLayout form = dialogForm();
         form.addView(ui.label(getText(R.string.intervals_key_help), 14, ui.text, false));
         form.addView(key, new LinearLayout.LayoutParams(-1, -2));
         AlertDialog prompt = builder.setTitle(R.string.intervals_key_title)

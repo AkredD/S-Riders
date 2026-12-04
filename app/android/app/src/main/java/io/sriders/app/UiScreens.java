@@ -14,13 +14,22 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import static io.sriders.app.LocalLibrary.Entry;
 import static io.sriders.app.LocalLibrary.Kind;
+import static io.sriders.app.LocalLibrary.ScheduledWorkout;
 import static io.sriders.app.LocalLibrary.WorkoutStep;
 import static io.sriders.app.UiSession.Page;
 import static io.sriders.app.UiSession.Screen;
@@ -48,6 +57,8 @@ final class UiScreens {
         Page page = session.page();
         if (page == null) return text(session.tab.label);
         if (page.screen == Screen.DETAIL) {
+            ScheduledWorkout scheduled = session.detailSchedule();
+            if (scheduled != null && !scheduled.title.isEmpty()) return scheduled.title;
             return session.detail == null ? text(session.tab.label) : session.detail.title;
         }
         return text(page.screen.label);
@@ -103,22 +114,34 @@ final class UiScreens {
         section(content, R.string.ride_plan);
         LinearLayout plan = ui.panel();
         plan.setPadding(ui.dp(14), ui.dp(1), ui.dp(14), ui.dp(1));
-        planRow(plan, Kind.ROUTE, R.string.route, Ui.Icon.ROUTES, Screen.PICK_ROUTE, true);
-        planRow(plan, Kind.WORKOUT, R.string.workout, Ui.Icon.WORKOUTS, Screen.PICK_WORKOUT, false);
+        planRow(plan, Kind.ROUTE, R.string.route, Ui.Icon.ROUTES, Screen.PICK_ROUTE);
+        LocalDate today = LocalDate.now();
+        Entry selectedWorkout = session.selected(Kind.WORKOUT);
+        ArrayList<ScheduledWorkout> todayWorkouts = new ArrayList<>();
+        for (ScheduledWorkout workout : session.schedule) {
+            if (workout.day.equals(today) && session.entry(workout.entryId) != null) todayWorkouts.add(workout);
+        }
+        if (selectedWorkout != null || todayWorkouts.isEmpty()) {
+            planRow(plan, Kind.WORKOUT, R.string.workout, Ui.Icon.WORKOUTS, Screen.PICK_WORKOUT);
+        }
+        for (ScheduledWorkout workout : todayWorkouts) {
+            if (selectedWorkout != null && selectedWorkout.id.equals(workout.entryId)) continue;
+            Entry entry = session.entry(workout.entryId);
+            String name = scheduledTitle(workout, entry);
+            String info = entry.durationSeconds >= 0 ? name + " · " + duration(entry.durationSeconds) : name;
+            ui.entry(plan, text(R.string.workout), info, Ui.Icon.WORKOUTS, false, () -> session.openScheduled(workout));
+        }
+        ui.entry(plan, text(R.string.import_file), text(R.string.import_short), Ui.Icon.STORAGE, false, () -> {
+            if (session.importing == 0) activity.openPicker(Scope.TODAY);
+        });
+        plan.removeViewAt(plan.getChildCount() - 1);
         content.addView(plan, new LinearLayout.LayoutParams(-1, -2));
-        ui.gap(content, 18);
-        Button importer = ui.action(text(R.string.import_file), true, () -> activity.openPicker(Scope.TODAY));
-        importer.setEnabled(session.importing == 0);
-        content.addView(importer, new LinearLayout.LayoutParams(-2, -2));
-        ui.gap(content, 6);
-        body(content, text(R.string.import_hint));
     }
 
-    private void planRow(LinearLayout parent, Kind kind, int label, Ui.Icon icon, Screen picker, boolean divider) {
+    private void planRow(LinearLayout parent, Kind kind, int label, Ui.Icon icon, Screen picker) {
         Entry current = session.selected(kind);
         ui.entry(parent, text(label), current == null ? text(R.string.none_selected) : current.title, icon,
                 false, () -> session.open(picker));
-        if (!divider) parent.removeViewAt(parent.getChildCount() - 1);
     }
 
     private void library(LinearLayout content, Tab tab) {
@@ -142,11 +165,89 @@ final class UiScreens {
         status(content);
         List<Entry> active = items(tab.kind, false);
         if (!active.isEmpty()) {
-            ui.divider(content);
-            for (Entry entry : active) entry(content, entry);
+            if (tab == Tab.WORKOUTS) workoutLibrary(content, active);
+            else if (tab == Tab.ROUTES) datedLibrary(content, active, false);
+            else datedLibrary(content, active, true);
         } else if (!session.loadingLibrary && !session.libraryFailed) {
             libraryEmpty(content, tab);
         }
+    }
+
+    private void workoutLibrary(LinearLayout content, List<Entry> active) {
+        LocalDate today = LocalDate.now();
+        List<ScheduledWorkout> upcoming = new ArrayList<>();
+        List<ScheduledWorkout> earlier = new ArrayList<>();
+        Set<String> scheduledIds = new HashSet<>();
+        for (ScheduledWorkout workout : session.schedule) {
+            Entry entry = session.entry(workout.entryId);
+            if (entry == null || entry.archived) continue;
+            scheduledIds.add(entry.id);
+            (workout.day.isBefore(today) ? earlier : upcoming).add(workout);
+        }
+        upcoming.sort(Comparator.comparing(workout -> workout.day));
+        earlier.sort(Comparator.comparing((ScheduledWorkout workout) -> workout.day).reversed());
+        workoutDates(content, upcoming);
+        if (!earlier.isEmpty()) {
+            if (!upcoming.isEmpty()) ui.gap(content, 14);
+            section(content, R.string.schedule_earlier);
+            workoutDates(content, earlier);
+        }
+        boolean templateHeading = false;
+        for (Entry entry : active) {
+            if (scheduledIds.contains(entry.id)) continue;
+            if (!templateHeading) {
+                if (!upcoming.isEmpty() || !earlier.isEmpty()) ui.gap(content, 14);
+                section(content, R.string.schedule_undated);
+                ui.divider(content);
+                templateHeading = true;
+            }
+            entry(content, entry);
+        }
+    }
+
+    private void workoutDates(LinearLayout content, List<ScheduledWorkout> workouts) {
+        LocalDate previous = null;
+        for (ScheduledWorkout workout : workouts) {
+            if (!workout.day.equals(previous)) {
+                if (previous != null) ui.gap(content, 12);
+                dateHeading(content, workout.day);
+                previous = workout.day;
+            }
+            Entry entry = session.entry(workout.entryId);
+            ui.entry(content, scheduledTitle(workout, entry), summary(entry), null, false,
+                    () -> session.openScheduled(workout));
+        }
+    }
+
+    private void datedLibrary(LinearLayout content, List<Entry> active, boolean rides) {
+        if (rides) active.sort(Comparator.comparing((Entry entry) -> entryDay(entry, true)).reversed());
+        else active.sort(Comparator.comparingLong((Entry entry) -> entry.importedAtMillis).reversed());
+        LocalDate previous = null;
+        for (Entry entry : active) {
+            LocalDate day = entryDay(entry, rides);
+            if (!day.equals(previous)) {
+                if (previous != null) ui.gap(content, 12);
+                dateHeading(content, day);
+                previous = day;
+            }
+            entry(content, entry);
+        }
+    }
+
+    private LocalDate entryDay(Entry entry, boolean rides) {
+        if (rides && entry.recordedDay != null) return entry.recordedDay;
+        long time = rides && entry.activityAtMillis > 0 ? entry.activityAtMillis : entry.importedAtMillis;
+        return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    private void dateHeading(LinearLayout content, LocalDate day) {
+        content.addView(ui.label(calendarLabel(day), 14, ui.muted, true));
+        ui.gap(content, 5);
+        ui.divider(content);
+    }
+
+    private String scheduledTitle(ScheduledWorkout workout, Entry entry) {
+        return workout.title.isEmpty() ? entry.title : workout.title;
     }
 
     private void libraryEmpty(LinearLayout content, Tab tab) {
@@ -314,10 +415,32 @@ final class UiScreens {
         strava.addView(ui.heading(text(R.string.strava), 17));
         body(strava, text(R.string.strava_body));
         ui.gap(strava, 10);
-        action(strava, text(R.string.strava_open_routes), true, activity::openStravaRoutes);
+        if (session.stravaConfigured) {
+            strava.addView(ui.label(text(R.string.strava_connected), 14, ui.accent, true));
+            ui.gap(strava, 7);
+            Button sync = action(strava, text(R.string.strava_sync), true, session::importStravaRoutes);
+            sync.setEnabled(!session.stravaBusy);
+            ui.gap(strava, 7);
+        } else {
+            Button connect = action(strava, text(R.string.strava_connect), true, activity::promptStravaConnection);
+            connect.setEnabled(!session.stravaBusy);
+            ui.gap(strava, 7);
+        }
+        if (session.canCancelStravaLogin()) {
+            action(strava, text(R.string.strava_cancel_login), false, session::cancelStravaLogin);
+            ui.gap(strava, 7);
+        }
+        action(strava, text(R.string.strava_import_link), false, activity::promptStravaRouteLink);
+        ui.gap(strava, 7);
+        action(strava, text(R.string.strava_open_routes), false, activity::openStravaRoutes);
         ui.gap(strava, 7);
         Button importGpx = action(strava, text(R.string.strava_import_gpx), false, () -> activity.openPicker(Scope.ROUTES));
         importGpx.setEnabled(session.importing == 0);
+        if (session.stravaConfigured) {
+            ui.gap(strava, 7);
+            Button disconnect = action(strava, text(R.string.strava_disconnect), false, session::disconnectStrava);
+            disconnect.setEnabled(!session.stravaBusy);
+        }
         content.addView(strava);
 
         ui.gap(content, 10);
@@ -330,6 +453,10 @@ final class UiScreens {
             ui.gap(intervals, 7);
             Button importWorkouts = action(intervals, text(R.string.intervals_import), true, session::importIntervalsWorkouts);
             importWorkouts.setEnabled(!session.intervalsBusy);
+            ui.gap(intervals, 7);
+            Button importRides = action(intervals, activity.getString(R.string.history_import, UiSession.INTERVALS_HISTORY_DAYS),
+                    false, session::importIntervalsRides);
+            importRides.setEnabled(!session.intervalsBusy);
             ui.gap(intervals, 7);
             Button replaceKey = action(intervals, text(R.string.intervals_replace_key), false, activity::promptIntervalsKey);
             replaceKey.setEnabled(!session.intervalsBusy);
@@ -372,8 +499,12 @@ final class UiScreens {
             else if (session.detailFailed) body(content, text(R.string.file_unavailable));
             return;
         }
-        content.addView(ui.label(entry.format.name() + " · " + text(Tab.forKind(entry.kind).label), 13, ui.muted, true));
-        title(content, entry.title);
+        ScheduledWorkout scheduled = session.detailSchedule();
+        CharSequence subtitle = scheduled != null ? calendarLabel(scheduled.day)
+                : entry.kind == Kind.ROUTE && entry.stravaRouteId != null ? text(R.string.strava)
+                : entry.format.name() + " · " + text(Tab.forKind(entry.kind).label);
+        content.addView(ui.label(subtitle, 13, ui.muted, true));
+        title(content, scheduled == null ? entry.title : scheduledTitle(scheduled, entry));
         status(content);
         if (entry.archived) {
             body(content, text(R.string.archived_on_phone));
@@ -381,9 +512,14 @@ final class UiScreens {
         }
         routePlots(content, entry);
         detailsMetrics(content, entry);
-        ui.gap(content, 10);
-        body(content, text(R.string.original_file));
-        content.addView(ui.label(entry.displayName, 15, ui.text, true));
+        if (entry.kind != Kind.ROUTE) {
+            ui.gap(content, 10);
+            body(content, text(R.string.original_file));
+            content.addView(ui.label(entry.displayName, 15, ui.text, true));
+        } else if (entry.stravaRouteId != null) {
+            ui.gap(content, 10);
+            action(content, text(R.string.strava_view_route), false, () -> activity.openStravaRoute(entry.stravaRouteId));
+        }
         ui.gap(content, 16);
         if (entry.kind == Kind.RIDE && entry.format == LocalLibrary.Format.FIT) {
             action(content, text(R.string.share_file), true, () -> activity.shareRide(entry));
@@ -458,13 +594,16 @@ final class UiScreens {
         ArrayList<View> metrics = new ArrayList<>();
         if (Double.isFinite(entry.distanceMeters)) metrics.add(metric(R.string.distance, kilometers(entry.distanceMeters)));
         if (Double.isFinite(entry.ascentMeters)) metrics.add(metric(R.string.ascent, meters(entry.ascentMeters)));
-        if (entry.durationSeconds >= 0) metrics.add(metric(R.string.duration, duration(entry.durationSeconds)));
-        if (entry.workoutStepCount > 0) metrics.add(metric(R.string.workout_steps, number(entry.workoutStepCount, 0)));
-        if (entry.pointCount > 0) metrics.add(metric(R.string.track_points, number(entry.pointCount, 0)));
-        if (entry.activityAtMillis > 0 && entry.kind == Kind.RIDE) {
-            metrics.add(metric(R.string.recorded, date(entry.activityAtMillis, "yMMMd")));
+        if (entry.kind == Kind.ROUTE) {
+            if (Double.isFinite(entry.descentMeters)) metrics.add(metric(R.string.descent, meters(entry.descentMeters)));
+        } else {
+            if (entry.durationSeconds >= 0) metrics.add(metric(R.string.duration, duration(entry.durationSeconds)));
+            if (entry.workoutStepCount > 0) metrics.add(metric(R.string.workout_steps, number(entry.workoutStepCount, 0)));
+            if (entry.kind == Kind.RIDE && (entry.recordedDay != null || entry.activityAtMillis > 0)) {
+                metrics.add(metric(R.string.recorded, calendarDate(entryDay(entry, true))));
+            }
+            metrics.add(metric(R.string.size, fileSize(entry.sizeBytes)));
         }
-        metrics.add(metric(R.string.size, fileSize(entry.sizeBytes)));
         for (int i = 0; i < metrics.size(); i += 2) {
             metricRow(content, metrics.get(i), i + 1 < metrics.size() ? metrics.get(i + 1) : null);
             if (i + 2 < metrics.size()) ui.gap(content, 7);
@@ -479,34 +618,24 @@ final class UiScreens {
             return;
         }
         section(content, R.string.route_preview);
-        boolean covered = RoutePreviewView.hasTerrain(entry);
-        RoutePreviewView track = new RoutePreviewView(ui, entry.points, RoutePreviewView.Mode.TRACK,
-                covered, text(R.string.route_preview_desc));
-        content.addView(track, new LinearLayout.LayoutParams(covered ? -2 : -1, covered ? -2 : ui.dp(170)));
-        if (covered) {
-            ui.gap(content, 3);
-            content.addView(ui.label(text(R.string.terrain_credit), 12, ui.muted, false));
-        }
+        TextView attribution = ui.label("", 12, ui.muted, false);
+        attribution.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        RoutePreviewView track = new RoutePreviewView(ui, entry, attribution);
+        content.addView(track, new LinearLayout.LayoutParams(-1, ui.dp(208)));
+        ui.gap(content, 3);
+        content.addView(attribution);
         ui.gap(content, 13);
 
-        double min = Double.POSITIVE_INFINITY;
-        double max = Double.NEGATIVE_INFINITY;
-        int heights = 0;
-        for (LocalLibrary.Point point : entry.points) {
-            if (Double.isFinite(point.elevationMeters)) {
-                min = Math.min(min, point.elevationMeters);
-                max = Math.max(max, point.elevationMeters);
-                heights++;
-            }
+        section(content, R.string.elevation);
+        ElevationProfileView elevation = new ElevationProfileView(ui, entry);
+        if (elevation.available()) {
+            content.addView(elevation, new LinearLayout.LayoutParams(-1, ui.dp(156)));
+            ui.gap(content, 3);
+            content.addView(ui.label(text(R.string.elevation_legend), 12, ui.muted, false));
+        } else {
+            body(content, text(R.string.elevation_unavailable));
         }
-        if (heights > 1) {
-            section(content, R.string.elevation);
-            String range = activity.getString(R.string.elevation_range, meters(min), meters(max));
-            RoutePreviewView elevation = new RoutePreviewView(ui, entry.points, RoutePreviewView.Mode.ELEVATION, false, range);
-            content.addView(elevation, new LinearLayout.LayoutParams(-1, ui.dp(108)));
-            body(content, range);
-            ui.gap(content, 13);
-        }
+        ui.gap(content, 13);
     }
 
     private void status(LinearLayout content) {
@@ -516,6 +645,7 @@ final class UiScreens {
         }
         if (session.importing > 0) message(content, text(R.string.importing), false);
         if (session.intervalsBusy) message(content, text(R.string.intervals_busy), false);
+        if (session.stravaBusy) message(content, text(R.string.strava_busy), false);
         if (session.saving > 0) message(content, text(R.string.saving), false);
         if (session.loadingLibrary) message(content, text(R.string.loading), false);
         if (session.libraryFailed) {
@@ -581,9 +711,7 @@ final class UiScreens {
     private String summary(Entry entry) {
         StringBuilder text = new StringBuilder(entry.format.name());
         if (Double.isFinite(entry.distanceMeters)) text.append(" · ").append(kilometers(entry.distanceMeters));
-        if (entry.kind == Kind.RIDE && entry.activityAtMillis > 0) {
-            text.append(" · ").append(date(entry.activityAtMillis, "yMMMd"));
-        } else if (entry.durationSeconds >= 0) {
+        if (entry.kind != Kind.ROUTE && entry.durationSeconds >= 0) {
             text.append(" · ").append(duration(entry.durationSeconds));
         }
         return text.toString();
@@ -630,6 +758,18 @@ final class UiScreens {
 
     private String date(long timestamp, String skeleton) {
         return new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(new Date(timestamp));
+    }
+
+    private String calendarDate(LocalDate day) {
+        return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day);
+    }
+
+    private String calendarLabel(LocalDate day) {
+        LocalDate today = LocalDate.now();
+        String date = calendarDate(day);
+        if (day.equals(today)) return activity.getString(R.string.schedule_date, text(R.string.tab_today), date);
+        if (day.equals(today.plusDays(1))) return activity.getString(R.string.schedule_date, text(R.string.schedule_tomorrow), date);
+        return date;
     }
 
     private String fileSize(long bytes) {

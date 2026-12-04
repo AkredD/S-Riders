@@ -13,12 +13,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -70,6 +72,8 @@ public final class LocalLibraryTest {
             routeAndArchive(library, root);
             workoutFormats(library);
             fitTypes(library);
+            scheduleAndOrigins(temp.resolve("schedule-and-origins"));
+            reconcileSchedule(temp.resolve("reconcile-schedule"));
             failuresAndInterruption(library, root);
             concurrentDuplicate(root);
             atomicPublish(temp.resolve("durability"));
@@ -94,6 +98,7 @@ public final class LocalLibraryTest {
         check(route.points.get(0).segmentStart && route.points.get(2).segmentStart, "GPX segment breaks");
         closeTo(route.distanceMeters, 333.585, 0.02, "GPX antimeridian and split distance");
         closeTo(route.ascentMeters, 30, 0.001, "GPX ascent");
+        closeTo(route.descentMeters, 0, 0.001, "GPX descent excludes the gap between segments");
         check(route.durationSeconds == -1 && route.activityAtMillis == -1, "GPX absent time");
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
         check(hash.equals(route.id), "stable SHA-256 identity");
@@ -148,6 +153,7 @@ public final class LocalLibraryTest {
         check(ride.format == Format.FIT && ride.pointCount == 2, "FIT Activity and two points");
         closeTo(ride.distanceMeters, 1234.56, 1e-6, "FIT session distance");
         closeTo(ride.ascentMeters, 14, 0, "FIT session ascent");
+        closeTo(ride.descentMeters, 27, 0, "FIT session descent");
         check(ride.durationSeconds == 123 && ride.activityAtMillis == 631065600000L + ACTIVITY_START * 1000,
                 "FIT timer and epoch");
         check(ride.points.get(0).elevationMeters == 100 && ride.points.get(1).elevationMeters == 110,
@@ -161,6 +167,96 @@ public final class LocalLibraryTest {
         check(workout.workoutStepCount == 1 && workout.workoutSteps.get(0).durationSeconds == 75, "FIT workout overview");
         expect(ImportError.WRONG_KIND, () -> ingest(library, fit(4, false, 14), "ride.fit", Kind.ROUTE));
         expect(ImportError.UNSUPPORTED_FORMAT, () -> ingest(library, fit(2, false, 14), "settings.fit", null));
+    }
+
+    private static void scheduleAndOrigins(Path root) throws Exception {
+        LocalLibrary library = open(root);
+        LocalDate firstDay = LocalDate.of(2026, 11, 6);
+        LocalDate secondDay = firstDay.plusDays(2);
+        byte[] workoutBytes = fit(5, false, 14);
+        LocalLibrary.Entry priorWorkout = ingest(library, workoutBytes, "2026-11-06 Tempo.fit", Kind.WORKOUT).entry;
+        check(library.scheduledWorkouts().isEmpty(), "legacy FIT filename alone does not invent an event identity");
+        library.recordScheduledWorkout(101, secondDay, "Set Sat", priorWorkout.id);
+        library.recordScheduledWorkout(100, firstDay, "Set Fri", priorWorkout.id);
+        LocalLibrary reopened = open(root);
+        List<LocalLibrary.ScheduledWorkout> occurrences = reopened.scheduledWorkouts();
+        check(occurrences.size() == 2 && occurrences.get(0).eventId == 100 && occurrences.get(1).eventId == 101,
+                "distinct persisted event IDs with identical original bytes");
+        check(occurrences.get(0).day.equals(firstDay) && occurrences.get(1).day.equals(secondDay)
+                && occurrences.get(0).entryId.equals(occurrences.get(1).entryId), "calendar occurrence dates are independent of FIT identity");
+        library.setArchived(priorWorkout.id, true);
+        check(reopened.scheduledWorkouts().isEmpty() && reopened.scheduledWorkouts(true).size() == 2
+                && reopened.scheduledWorkouts(true).stream().allMatch(entry -> entry.archived), "archive hides occurrences, but leaves their links intact");
+        reopened.recordScheduledWorkout(100, secondDay, "Moved and renamed", priorWorkout.id);
+        check(reopened.scheduledWorkouts().isEmpty(), "resync metadata alone does not unarchive the original");
+        library.setArchived(priorWorkout.id, false);
+        check(reopened.scheduledWorkouts().get(0).title.equals("Moved and renamed")
+                && reopened.scheduledWorkouts().get(0).day.equals(secondDay), "restore reflects date and title updates for a stable event ID");
+        byte[] revisedBytes = fit(5, true, 14);
+        LocalLibrary.Entry revision = ingest(library, revisedBytes, "updated.fit", Kind.WORKOUT).entry;
+        reopened.recordScheduledWorkout(100, secondDay, "Updated FIT", revision.id);
+        reopened.recordScheduledWorkout(100, secondDay, "Updated FIT", revision.id);
+        check(library.scheduledWorkouts().size() == 2 && library.scheduledWorkouts().get(0).entryId.equals(revision.id)
+                && library.scheduledWorkouts().get(1).entryId.equals(priorWorkout.id), "an event retry or update never duplicates its link");
+        check(Arrays.equals(workoutBytes, Files.readAllBytes(library.originalFile(priorWorkout.id).toPath())), "updating schedule preserves earlier FIT bytes");
+
+        byte[] sourceRoute = utf8(GPX.replace("<g:ele>100</g:ele>", "<g:ele>65</g:ele>"));
+        LocalLibrary.Entry route = ingest(library, sourceRoute, "manual.gpx", Kind.ROUTE).entry;
+        check(route.stravaRouteId == null, "manual import carries no Strava provenance");
+        String firstRouteId = "9223372036854775807";
+        String secondRouteId = "18446744073709551615";
+        LocalLibrary.ImportResult fromStrava = library.importStravaRoute(new ByteArrayInputStream(sourceRoute), "remote.gpx", firstRouteId);
+        check(fromStrava.duplicate && fromStrava.entry.id.equals(route.id) && fromStrava.entry.stravaRouteId.equals(firstRouteId),
+                "Strava provenance is attached on byte dedupe without changing the route original");
+        library.importStravaRoute(new ByteArrayInputStream(sourceRoute), "second-origin.gpx", secondRouteId);
+        check(reopened.find(route.id).stravaRouteIds.equals(List.of(firstRouteId, secondRouteId)), "all known Strava origins survive reopen");
+        closeTo(reopened.find(route.id).descentMeters, 25, 0.001, "GPX downhill accumulation excludes segment split");
+        expect(ImportError.UNSUPPORTED_FORMAT,
+                () -> library.importStravaRoute(new ByteArrayInputStream(fit(6, false, 14)), "course.fit", firstRouteId));
+
+        byte[] rideBytes = fit(4, false, 14);
+        LocalLibrary.Entry originalRide = ingest(library, rideBytes, "manual-ride.fit", Kind.RIDE).entry;
+        LocalLibrary.ImportResult fromHistory = library.importIntervalsRide(new ByteArrayInputStream(rideBytes),
+                new IntervalsIntegration.Ride("i9007199254740993", firstDay, "Intervalos de montaña"));
+        LocalLibrary.Entry ride = reopened.find(originalRide.id);
+        check(fromHistory.duplicate && ride.id.equals(originalRide.id) && ride.recordedDay.equals(firstDay)
+                && ride.intervalsRideId.equals("i9007199254740993") && ride.title.equals("Intervalos de montaña"),
+                "Intervals activity metadata adds original local date and title on byte dedupe");
+        check(ride.displayName.equals("manual-ride.fit") && Arrays.equals(rideBytes, Files.readAllBytes(library.originalFile(ride.id).toPath())),
+                "importing provider metadata preserves existing ride name on disk and exact original contents");
+    }
+
+    private static void reconcileSchedule(Path root) throws Exception {
+        LocalLibrary library = open(root);
+        LocalDate from = LocalDate.of(2026, 11, 6);
+        LocalDate to = from.plusDays(2);
+        check(!library.reconcileScheduledWorkouts(from, to, Set.of()), "a missing local schedule needs no reconciliation");
+        byte[] vanishedBytes = fit(5, false, 14);
+        byte[] archivedBytes = fit(5, true, 14);
+        byte[] keptBytes = fit(5, false, 12);
+        LocalLibrary.Entry vanished = ingest(library, vanishedBytes, "vanished.fit", Kind.WORKOUT).entry;
+        LocalLibrary.Entry archived = ingest(library, archivedBytes, "archived.fit", Kind.WORKOUT).entry;
+        LocalLibrary.Entry kept = ingest(library, keptBytes, "kept.fit", Kind.WORKOUT).entry;
+        library.recordScheduledWorkout(100, from.minusDays(1), "Before", kept.id);
+        library.recordScheduledWorkout(101, from, "Gone on first day", vanished.id);
+        library.recordScheduledWorkout(102, from.plusDays(1), "Listed but no new download yet", kept.id);
+        library.recordScheduledWorkout(103, to, "Gone while archived", archived.id);
+        library.recordScheduledWorkout(104, to.plusDays(1), "After", kept.id);
+        library.setArchived(archived.id, true);
+
+        check(library.reconcileScheduledWorkouts(from, to, Set.of(102L, 400L)), "reconciliation removed links at each inclusive boundary");
+        LocalLibrary reopened = open(root);
+        List<Long> remaining = new ArrayList<>();
+        for (LocalLibrary.ScheduledWorkout event : reopened.scheduledWorkouts(true)) {
+            remaining.add(event.eventId);
+        }
+        check(remaining.equals(List.of(100L, 102L, 104L)), "listed event and both outside dates survive reopen");
+        check(Arrays.equals(vanishedBytes, Files.readAllBytes(reopened.originalFile(vanished.id).toPath()))
+                && Arrays.equals(archivedBytes, Files.readAllBytes(reopened.originalFile(archived.id).toPath()))
+                && reopened.find(archived.id).archived, "disappearing links leave the exact original bytes and archive marker");
+        check(!reopened.reconcileScheduledWorkouts(from, to, Set.of(102L, 400L)), "retry is a no-op");
+        check(reopened.reconcileScheduledWorkouts(from, to, Set.of()) && reopened.scheduledWorkouts().size() == 2,
+                "an empty confirmed window clears only its stale links");
     }
 
     private static void failuresAndInterruption(LocalLibrary library, Path root) throws Exception {
@@ -286,12 +382,13 @@ public final class LocalLibraryTest {
         Files.delete(oldStage.resolve("ready-sha256"));
         Path oldMetadata = oldStage.resolve("entry-v1");
         byte[] oldData = Files.readAllBytes(oldMetadata);
-        Files.write(oldMetadata, Arrays.copyOf(oldData, oldData.length - 33));
+        Files.write(oldMetadata, Arrays.copyOf(oldData, oldData.length - 42));
 
         LocalLibrary recovered = open(root);
         check(recovered.find(staged.id).displayName.equals("recovered.gpx"), "first read recovers ready stage");
         check(Arrays.equals(source, Files.readAllBytes(recovered.originalFile(staged.id).toPath())), "ready bytes preserved");
         check(Double.isNaN(recovered.find(legacy.id).minLatitude), "legacy metadata without extension recovered");
+        closeTo(recovered.find(legacy.id).descentMeters, 0, 0.001, "legacy detail gets descent from its original");
         check(!Files.exists(stale) && !Files.exists(root.resolve(".import-123")), "startup clears abandoned staging");
         check(Files.isDirectory(unknown) && Files.isSymbolicLink(nonDirectory), "unrecognized paths preserved");
     }
@@ -384,12 +481,13 @@ public final class LocalLibraryTest {
             }
         }
         if (type == 4) {
-            definition(body, 3, big, 18, 2, 4, 0x86, 8, 4, 0x86, 9, 4, 0x86, 22, 2, 0x84);
+            definition(body, 3, big, 18, 2, 4, 0x86, 8, 4, 0x86, 9, 4, 0x86, 22, 2, 0x84, 23, 2, 0x84);
             body.write(3);
             value(body, ACTIVITY_START, 4, big);
             value(body, 123000, 4, big);
             value(body, 123456, 4, big);
             value(body, 14, 2, big);
+            value(body, 27, 2, big);
         }
         if (type == 5) {
             definition(body, 1, big, 26, 8, 6, 7, 6, 2, 0x84);
