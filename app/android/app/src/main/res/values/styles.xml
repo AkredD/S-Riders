@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SRiders" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F9EF</item>
+        <item name="android:colorAccent">#196B4C</item>
+        <item name="android:statusBarColor">#F7F9EF</item>
+        <item name="android:navigationBarColor">#F7F9EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

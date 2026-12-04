@@ -2,6 +2,8 @@
 
 S-Riders is a fork of [bryton-rustfw](https://github.com/taladjidi/bryton-rustfw) for the Bryton Rider S510.
 
+The [standalone Android alpha](app/android/README.md) runs offline on Android 8.0 and newer. It imports GPX, FIT and workout files, keeps their originals locally, and lets you share FIT rides through Android.
+
 [Android beta scope](CHALLENGE.ru.md) · [Android design](DESIGN-AND-PLAN.ru.md) · [Phone mockup](PREVIEW.html) · [S510 interface](docs/srider-device/s510-interface.html)
 
 An open, from-scratch firmware in safe Rust for the **Bryton Rider S510** bike computer. It replaces Bryton's OS
