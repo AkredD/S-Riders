@@ -37,4 +37,21 @@
     <string name="s510_on_device">En el S510</string>
     <string name="s510_not_synced">Sin sincronizar con el S510</string>
     <string name="s510_pending_sync">Pendiente de sincronizar con el S510</string>
+    <string name="s510_maps_title">Mapas sin conexión</string>
+    <string name="s510_maps_subtitle">Instala una región en el S510 por USB</string>
+    <string name="s510_maps_instructions">Elige el ZIP de mapas de S-Riders para tu región. Conecta el ciclocomputador por USB y selecciona BRYTON en el selector de Android. Si no puedes seleccionar la unidad, selecciona su carpeta Rustfw.</string>
+    <string name="s510_maps_choose_zip">Elegir ZIP de mapas</string>
+    <string name="s510_maps_install">Instalar en el S510</string>
+    <string name="s510_maps_ready">ZIP seleccionado. Ya puedes elegir la carpeta del S510.</string>
+    <string name="s510_maps_working">Comprobando el ZIP y copiando mapas. Mantén el S510 conectado.</string>
+    <string name="s510_maps_result">Paquetes instalados: %1$d · Copiado: %2$s · Ya instalados: %3$d</string>
+    <string name="s510_maps_bad_zip">No se pudo preparar el ZIP. Comprueba que sea un paquete de mapas de S-Riders y que el teléfono tenga espacio para extraerlo.</string>
+    <string name="s510_maps_no_picker">El selector de archivos de Android no está disponible.</string>
+    <string name="s510_maps_wrong_folder">Selecciona BRYTON o su carpeta Rustfw en el S510 conectado.</string>
+    <string name="s510_maps_io_error">No se pudo completar la copia. Comprueba la conexión USB, el espacio libre y los permisos de escritura antes de volver a intentarlo.</string>
+    <string name="s510_maps_attribution_conflict">Se conservó el archivo de atribución existente.</string>
+    <plurals name="s510_maps_conflicts">
+        <item quantity="one">Se conservó %d paquete con datos distintos. Combina los bloques solapados en un ordenador.</item>
+        <item quantity="other">Se conservaron %d paquetes con datos distintos. Combina los bloques solapados en un ordenador.</item>
+    </plurals>
 </resources>

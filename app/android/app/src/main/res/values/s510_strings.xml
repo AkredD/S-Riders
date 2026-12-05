@@ -37,4 +37,21 @@
     <string name="s510_on_device">On S510</string>
     <string name="s510_not_synced">Not synced to S510</string>
     <string name="s510_pending_sync">Awaiting S510 sync</string>
+    <string name="s510_maps_title">Offline maps</string>
+    <string name="s510_maps_subtitle">Install a region on the S510 over USB</string>
+    <string name="s510_maps_instructions">Choose an S-Riders map ZIP for your region. Connect the bike computer by USB and select BRYTON in the Android picker. If you can’t select the volume itself, select its Rustfw folder.</string>
+    <string name="s510_maps_choose_zip">Choose map ZIP</string>
+    <string name="s510_maps_install">Install on S510</string>
+    <string name="s510_maps_ready">ZIP selected. You can now choose the S510 folder.</string>
+    <string name="s510_maps_working">Checking the ZIP and copying maps. Keep the S510 connected.</string>
+    <string name="s510_maps_result">Packs installed: %1$d · Copied: %2$s · Already installed: %3$d</string>
+    <string name="s510_maps_bad_zip">Could not prepare this ZIP. Check that it is an S-Riders map package and the phone has room to extract it.</string>
+    <string name="s510_maps_no_picker">The Android file picker is unavailable.</string>
+    <string name="s510_maps_wrong_folder">Select BRYTON or its Rustfw folder on the connected S510.</string>
+    <string name="s510_maps_io_error">The copy could not finish. Check the USB connection, free space and write access, then try again.</string>
+    <string name="s510_maps_attribution_conflict">The existing attribution file was kept.</string>
+    <plurals name="s510_maps_conflicts">
+        <item quantity="one">Kept %d existing pack with different map data. Merge overlapping blocks on a computer.</item>
+        <item quantity="other">Kept %d existing packs with different map data. Merge overlapping blocks on a computer.</item>
+    </plurals>
 </resources>

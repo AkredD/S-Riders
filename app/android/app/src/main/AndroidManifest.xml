@@ -17,6 +17,9 @@
         android:theme="@style/Theme.SRiders">
         <activity android:name=".RouteMapActivity" android:exported="false" />
         <activity android:name=".S510Activity" android:exported="false" />
+        <activity android:name=".S510OfflineMapsActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

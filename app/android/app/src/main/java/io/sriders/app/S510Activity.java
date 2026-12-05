@@ -94,6 +94,10 @@ public final class S510Activity extends Activity {
         }
         content.addView(panel);
 
+        ui.gap(content, 12);
+        ui.entry(content, getText(R.string.s510_maps_title), getText(R.string.s510_maps_subtitle), Ui.Icon.DEVICES,
+                false, () -> startActivity(new Intent(this, S510OfflineMapsActivity.class)));
+
         S510SyncController.Notice notice = sync.notice();
         if (notice != null) {
             ui.gap(content, 12);
